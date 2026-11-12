@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Crew launch film</title>
+    <style>
+      html, body { margin: 0; background: #fff; overflow: hidden; }
+      #root { width: 1920px; height: 1080px; position: relative; overflow: hidden; }
+      /* Frames are rendered from time, so turn off the app's own CSS animations. */
+      .crew-bot *, .crew-bot { animation: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/video/main.tsx"></script>
+  </body>
+</html>

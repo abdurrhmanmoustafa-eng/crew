@@ -1,0 +1,8 @@
+{
+  "name": "crew-video",
+  "private": true,
+  "description": "Renders the Crew launch film (web/video.html) to MP4.",
+  "type": "module",
+  "scripts": { "render": "node render.mjs" },
+  "devDependencies": { "mp4-muxer": "5.2.2" }
+}
