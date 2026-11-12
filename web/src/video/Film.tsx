@@ -814,7 +814,106 @@ export const DURATION = scenes[scenes.length - 1].at + scenes[scenes.length - 1]
 /** Where the meeting scene sits, for swapping in the real recordings later. */
 export const MEETING_AT = scenes[6].at;
 
+// ---------- seamless motion ----------
+// Every scene change is a camera move: the outgoing scene keeps animating while it moves away and the
+// incoming scene starts animating as it moves in. Nothing ever freezes and jumps to a new frame.
+type Move = 'push-left' | 'push-up' | 'zoom-in' | 'zoom-out' | 'morph';
+const TR = 0.75; // seconds each transition takes
+/** How each scene hands over to the next one (index i = from scene i to scene i + 1). */
+const MOVES: Move[] = [
+  'zoom-in', // notification -> Meet Crew
+  'push-up', // Meet Crew -> voice bar
+  'zoom-in', // voice bar -> kinetic words
+  'push-left', // kinetic words keep sliding -> the ask
+  'push-up', // the ask -> let in
+  'zoom-in', // let in -> meeting
+  'zoom-out', // meeting -> title
+  'push-up', // title -> research chat
+  'push-up', // chat -> chart
+  'push-left', // chart -> finding
+  'zoom-in', // finding -> question close-up
+  'push-up', // close-up -> title
+  'push-up', // title -> room
+  'push-left', // room -> design file
+  'push-up', // design file -> layers
+  'zoom-in', // layers -> canvas
+  'zoom-out', // canvas -> ads
+  'push-left', // ads -> title
+  'push-up', // title -> voice
+  'push-up', // voice -> deck
+  'zoom-out', // deck -> voice answer
+  'zoom-in', // answer -> "good call"
+  'push-up', // pill -> launch
+  'push-up', // launch -> reactions
+  'zoom-in', // reactions -> big Bot
+  'zoom-out', // big Bot -> title
+  'push-up', // title -> lineup
+  'morph', // lineup -> logo
+];
+
+/** Slow, constant camera drift so a scene never sits still. */
+const drift = (local: number, len: number) => `scale(${1 + 0.035 * clamp(local / len)})`;
+
+function layer(node: ReactNode, transform: string, opacity = 1, blur = 0) {
+  return (
+    <div style={{ position: 'absolute', inset: 0, transform, opacity, filter: blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : undefined, willChange: 'transform' }}>
+      {node}
+    </div>
+  );
+}
+
 export function Film({ t }: { t: number }) {
-  const s = scenes.find((x) => t >= x.at && t < x.at + x.len) ?? scenes[scenes.length - 1];
-  return <div style={{ position: 'absolute', inset: 0 }}>{s.draw(t - s.at)}</div>;
+  const i = Math.max(0, scenes.findIndex((x) => t >= x.at && t < x.at + x.len));
+  const s = scenes[i] ?? scenes[scenes.length - 1];
+  const local = t - s.at;
+  const prev = scenes[i - 1];
+  const inside = (sc: Scene, lt: number) => layer(sc.draw(lt), drift(lt, sc.len + TR));
+
+  // Not in a transition: just this scene, drifting.
+  if (!prev || local >= TR) return <div style={{ position: 'absolute', inset: 0, background: '#fff' }}>{inside(s, local)}</div>;
+
+  // Transition from the previous scene (which keeps playing past its end) into this one.
+  const e = easeInOut(local / TR);
+  const blur = Math.sin(Math.PI * e) * 1.6; // a touch of motion blur at the fastest point
+  const out = inside(prev, prev.len + local);
+  const inn = inside(s, local);
+  const move = MOVES[i - 1] ?? 'push-up';
+  let a: ReactNode;
+  let b: ReactNode;
+  switch (move) {
+    case 'push-left':
+      a = layer(out, `translateX(${-e * 1920}px)`, 1, blur);
+      b = layer(inn, `translateX(${(1 - e) * 1920}px)`, 1, blur);
+      break;
+    case 'push-up':
+      a = layer(out, `translateY(${-e * 1080}px)`, 1, blur);
+      b = layer(inn, `translateY(${(1 - e) * 1080}px)`, 1, blur);
+      break;
+    case 'zoom-in':
+      a = layer(out, `scale(${1 + e * 1.4})`, 1 - e, blur);
+      b = layer(inn, `scale(${0.82 + 0.18 * e})`, clamp(e * 1.6), blur * (1 - e));
+      break;
+    case 'zoom-out':
+      a = layer(out, `scale(${1 - e * 0.25})`, 1 - e, blur);
+      b = layer(inn, `scale(${1.25 - 0.25 * e})`, clamp(e * 1.6), blur * (1 - e));
+      break;
+    default: // morph
+      a = layer(out, `scale(${1 - e * 0.08})`, 1 - e);
+      b = layer(inn, `scale(${1.06 - 0.06 * e})`, e);
+  }
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#fff', overflow: 'hidden' }}>
+      {move === 'zoom-out' || move === 'morph' ? (
+        <>
+          {b}
+          {a}
+        </>
+      ) : (
+        <>
+          {a}
+          {b}
+        </>
+      )}
+    </div>
+  );
 }
