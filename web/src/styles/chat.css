@@ -112,6 +112,13 @@
 }
 .notice.is-warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
 .notice.is-error { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.notice { display: flex; align-items: flex-start; gap: 8px; }
+.notice__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notice__close {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin: -1px -4px 0 0;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.6; cursor: pointer;
+}
+.notice__close:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 
 /* ---------- tool-call steps (collapsed) ---------- */
 .steps { display: flex; flex-direction: column; align-items: flex-start; margin: -4px 0; }

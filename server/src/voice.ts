@@ -233,6 +233,19 @@ const fmtDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 };
 
+const NO_KEY = 'Voice needs an xAI key (voice runs on Grok Voice). Add one in Settings → Keys.';
+const BAD_KEY = "Your xAI key wasn't accepted. Paste a fresh one from console.x.ai in Settings → Keys.";
+/** A clear reason instead of a generic failure when xAI rejects the call. */
+const xaiFailure = (status: number | undefined, fallback: string) => (status === 401 || status === 403 ? BAD_KEY : fallback);
+
+// Everything that talks to xAI needs a key; say so plainly rather than failing upstream.
+for (const path of ['/session', '/preview', '/stt']) {
+  voiceApi.use(path, async (c, next) => {
+    if (!env.xaiKey) return c.json({ error: NO_KEY }, 400);
+    await next();
+  });
+}
+
 voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 
 voiceApi.post('/session', async (c) => {
@@ -251,7 +264,7 @@ voiceApi.post('/session', async (c) => {
   if (!r.ok) {
     const detail = await r.text().catch(() => '');
     console.warn('[voice] client secret mint failed', r.status, detail.slice(0, 300));
-    return c.json({ error: 'Could not start a voice session' }, 502);
+    return c.json({ error: xaiFailure(r.status, 'Could not start a voice session. Try again in a moment.') }, 502);
   }
   const secret = (await r.json()) as { value: string; expires_at: number };
 
@@ -427,7 +440,7 @@ voiceApi.post('/preview', async (c) => {
   }).catch(() => null);
   if (!r?.ok) {
     console.warn('[voice] tts failed', r?.status, (await r?.text().catch(() => ''))?.slice(0, 200));
-    return c.json({ error: 'Preview unavailable' }, 502);
+    return c.json({ error: xaiFailure(r?.status, 'Preview unavailable') }, 502);
   }
   return c.body(Buffer.from(await r.arrayBuffer()), 200, {
     'Content-Type': codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : 'audio/mpeg',
@@ -449,7 +462,7 @@ voiceApi.post('/stt', async (c) => {
   const r = await fetch(`${XAI}/stt`, { method: 'POST', headers: xaiHeaders(), body: out, signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) {
     console.warn('[voice] stt failed', r?.status, (await r?.text().catch(() => ''))?.slice(0, 200));
-    return c.json({ error: 'Transcription failed' }, 502);
+    return c.json({ error: xaiFailure(r?.status, 'Transcription failed') }, 502);
   }
   const j = (await r.json()) as { text?: string };
   return c.json({ text: (j.text ?? '').trim() });

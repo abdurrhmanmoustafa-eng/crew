@@ -36,6 +36,8 @@ interface State {
   loadRoutines(id: string): Promise<void>;
   loadComputer(): Promise<void>;
   upsertRows(botId: string, generation: number, rows: Row[]): void;
+  /** Remove a notice row (e.g. an error) from the chat, here and on the server. */
+  removeRow(botId: string, seq: number): void;
   handleEvent(ev: ServerEvent): void;
   setModal(m: ModalKind): void;
   set(p: Partial<State>): void;
@@ -120,6 +122,17 @@ export const useStore = create<State>((set, get) => ({
   async loadComputer() {
     const { computer } = await api.computer();
     set({ computer });
+  },
+
+  removeRow(botId, seq) {
+    set((s) => {
+      const prev = s.transcripts[botId];
+      if (!prev?.bySeq[seq]) return {};
+      const bySeq = { ...prev.bySeq };
+      delete bySeq[seq];
+      return { transcripts: { ...s.transcripts, [botId]: { ...prev, bySeq } } };
+    });
+    api.deleteRow(botId, seq).catch(() => {});
   },
 
   upsertRows(botId, generation, rows) {

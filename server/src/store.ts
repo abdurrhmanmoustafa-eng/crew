@@ -101,6 +101,15 @@ export function getRow(botId: string, seq: number): Row | null {
   return r ? toRow(r) : null;
 }
 
+/** Remove a notice (error/info line) from the transcript. Only notices can be removed. */
+export function deleteNoticeRow(botId: string, seq: number): boolean {
+  const row = getRow(botId, seq);
+  if (!row || (row.body as any)?.type !== 'notice') return false;
+  const b = getBotRow(botId);
+  db.prepare('DELETE FROM rows WHERE bot_id=? AND generation=? AND seq=?').run(botId, b.generation, seq);
+  return true;
+}
+
 export function listRows(botId: string, opts: { beforeSeq?: number; limit?: number; afterRev?: number } = {}): Row[] {
   const b = getBotRow(botId);
   if (!b) return [];

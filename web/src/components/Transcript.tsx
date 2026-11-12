@@ -118,7 +118,15 @@ function Steps({ rows, hideRunning }: { rows: Row[]; hideRunning: boolean }) {
 function SystemRow({ row }: { row: Row }) {
   const b = row.body;
   if (b.type === 'event') return <div className="system-event">{b.text}</div>;
-  if (b.type === 'notice') return <div className={`notice is-${b.tone ?? 'info'}`}>{b.text}</div>;
+  if (b.type === 'notice')
+    return (
+      <div className={`notice is-${b.tone ?? 'info'}`}>
+        <span className="notice__text">{b.text}</span>
+        <button type="button" className="notice__close" aria-label="Remove" title="Remove" onClick={() => useStore.getState().removeRow(row.botId, row.seq)}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+    );
   if (b.type === 'card') return <CardRow row={row} />;
   return null;
 }
