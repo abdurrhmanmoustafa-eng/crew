@@ -10,6 +10,8 @@ import { newId } from './lib/ids.js';
 import type { AuthVars } from './lib/auth.js';
 import { appendRow, emitBot, getBotRow, getLive, listRoutines, listTasks, updateRow } from './store.js';
 import { enqueue } from './agent/loop.js';
+import { geminiTranscribe } from './agent/gemini.js';
+import { recordUsage } from './agent/claude.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 
@@ -245,6 +247,28 @@ for (const path of ['/session', '/preview', '/stt']) {
     await next();
   });
 }
+
+// Free voice mode: the app records you, Gemini turns it into text, and the PC speaks the reply.
+voiceApi.post('/free-stt', async (c) => {
+  if (!env.geminiKey) return c.json({ error: 'Free voice needs a Gemini key. Add one in Settings → Keys.' }, 400);
+  const user = c.get('user');
+  const p = await c.req.json<{ wav?: string; language?: string; botId?: string }>().catch(() => ({} as any));
+  if (!p.wav || typeof p.wav !== 'string') return c.json({ error: 'audio required' }, 400);
+  if (p.wav.length > 20 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
+  try {
+    const r = await geminiTranscribe(p.wav, p.language);
+    recordUsage(user.id, p.botId ?? null, r.model, r.usage, 'voice');
+    return c.json({ text: r.text });
+  } catch (e: any) {
+    console.warn('[voice] free stt failed', e?.status, String(e?.message ?? e).slice(0, 200));
+    const msg =
+      e?.status === 429 ? 'Gemini’s free limit was reached. Try again in a minute.'
+      : e?.status === 401 || e?.status === 403 ? 'Your Gemini key wasn’t accepted. Check it in Settings → Keys.'
+      : e?.status === 503 ? 'Google’s servers are busy right now. Try again in a moment.'
+      : 'Couldn’t understand that. Try again.';
+    return c.json({ error: msg }, 502);
+  }
+});
 
 voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 

@@ -233,6 +233,44 @@ export async function geminiTurn(opts: {
   return { content, stop_reason, model, usage };
 }
 
+/** Speech to text with Gemini (free voice mode). `wav` is base64 WAV audio. Returns '' for silence. */
+export async function geminiTranscribe(wav: string, language?: string): Promise<{ text: string; model: string; usage: { input_tokens: number; output_tokens: number } }> {
+  const models = await geminiModels();
+  const model = models.simple;
+  const ask = (fast: boolean) => gemini()!.chat.completions.create({
+    model,
+    // Transcription needs no reasoning; minimal thinking is noticeably faster.
+    ...(fast ? { reasoning_effort: 'minimal' as any } : {}),
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: `Transcribe this voice message word for word${language && language !== 'auto' ? ` (language: ${language})` : ''}. Reply with only the transcript, no quotes or notes. If there is no speech, reply with nothing.`,
+          },
+          { type: 'input_audio', input_audio: { data: wav, format: 'wav' } },
+        ] as any,
+      },
+    ],
+    max_tokens: 1024,
+  });
+  let res;
+  try {
+    res = await ask(true);
+  } catch (e) {
+    // Older models don't accept that setting; ask again without it.
+    if (!(e instanceof OpenAI.APIError && e.status === 400)) throw e;
+    res = await ask(false);
+  }
+  const text = (res.choices[0]?.message?.content ?? '').trim();
+  return {
+    text: /^\(?(no speech|silence|nothing)\)?\.?$/i.test(text) ? '' : text,
+    model,
+    usage: { input_tokens: res.usage?.prompt_tokens ?? 0, output_tokens: res.usage?.completion_tokens ?? 0 },
+  };
+}
+
 /** A single non-streamed call that returns text (memory summaries) or JSON (memory extraction). */
 export async function geminiComplete(opts: { system: string; user: string; tier?: Tier; json?: boolean }): Promise<{ text: string; model: string; usage: { input_tokens: number; output_tokens: number } }> {
   const models = await geminiModels();

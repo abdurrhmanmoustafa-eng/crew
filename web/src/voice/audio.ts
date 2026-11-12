@@ -205,3 +205,40 @@ export function base64ToPcm(b64: string): Int16Array {
   for (let i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
   return new Int16Array(bytes.buffer);
 }
+
+// ---------- WAV encoding (free voice mode sends WAV to Gemini) ----------
+
+/** Mono PCM16 as a base64 WAV file. */
+export function pcmToWavBase64(pcm: Int16Array, rate = RATE): string {
+  const header = new ArrayBuffer(44);
+  const v = new DataView(header);
+  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  const bytes = pcm.length * 2;
+  str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, bytes, true);
+  const all = new Uint8Array(44 + bytes);
+  all.set(new Uint8Array(header), 0);
+  all.set(new Uint8Array(pcm.buffer, pcm.byteOffset, bytes), 44);
+  let bin = '';
+  for (let i = 0; i < all.length; i += 0x8000) bin += String.fromCharCode(...all.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Decode any recording the browser can play (webm/ogg/mp4) and re-encode it as 16 kHz mono WAV. */
+export async function blobToWavBase64(blob: Blob): Promise<string> {
+  const ctx = new OfflineAudioContext(1, 1, 16000);
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const target = 16000;
+  const frames = Math.ceil(decoded.duration * target);
+  const off = new OfflineAudioContext(1, Math.max(1, frames), target);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start();
+  const out = (await off.startRendering()).getChannelData(0);
+  const pcm = new Int16Array(out.length);
+  for (let i = 0; i < out.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(out[i] * 32767)));
+  return pcmToWavBase64(pcm, target);
+}

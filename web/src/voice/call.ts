@@ -4,7 +4,8 @@
 import { create } from 'zustand';
 import type { Row } from '@shared/types';
 import { sortedRows, useStore } from '../store';
-import { voiceApi, type VoiceSession } from './api';
+import { freeVoiceMode, voiceApi, type VoiceSession } from './api';
+import { FreeCall } from './freeCall';
 import { MicCapture, PcmPlayer, base64ToPcm, createAudioContext, micErrorMessage, openMic, pcmToBase64 } from './audio';
 
 export interface Caption { id: string; role: 'user' | 'assistant'; text: string; final: boolean }
@@ -36,7 +37,7 @@ export const useVoice = create<VoiceState>(() => ({
 
 const setV = (p: Partial<VoiceState>) => useVoice.setState(p);
 
-let current: VoiceCall | null = null;
+let current: VoiceCall | FreeCall | null = null;
 
 /** Start a call with a bot. Must be called from a user gesture (click) so audio can start. */
 export function startCall(botId: string) {
@@ -44,14 +45,16 @@ export function startCall(botId: string) {
     if (current.botId === botId) return;
     current.end();
   }
-  current = new VoiceCall(botId);
+  // No xAI key: the free mode (Gemini listens, the PC's own voices speak).
+  current = freeVoiceMode() ? new FreeCall(botId) : new VoiceCall(botId);
   void current.start();
 }
 
 export function endCall() { current?.end(); }
 export function toggleMute() { current?.setMuted(!useVoice.getState().muted); }
 export function callLevels(): { out: number; mic: number } {
-  return current && !current.ended ? { out: current.player.level(), mic: current.micLevel() } : { out: 0, mic: 0 };
+  if (!current || current.ended) return { out: 0, mic: 0 };
+  return { out: current instanceof FreeCall ? current.outLevel() : current.player.level(), mic: current.micLevel() };
 }
 export const isCallActive = (s: VoiceState = useVoice.getState()) => s.status === 'connecting' || s.status === 'live';
 

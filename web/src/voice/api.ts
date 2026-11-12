@@ -1,4 +1,12 @@
 import type { VoiceOption } from '@shared/types';
+import { useStore } from '../store';
+import { blobToWavBase64 } from './audio';
+
+/** True when voice runs free (Gemini + the PC's own voices) because there's no xAI key. */
+export function freeVoiceMode(): boolean {
+  const f = useStore.getState().features;
+  return !f?.voice && !!f?.freeVoice;
+}
 
 export interface VoiceSession {
   callId: string;
@@ -51,7 +59,13 @@ export const voiceApi = {
     const buf = await res.arrayBuffer();
     return new Int16Array(buf, 0, buf.byteLength >> 1);
   },
+  /** Free voice mode: base64 WAV to text through Gemini. */
+  async freeTranscribe(wav: string, language?: string, botId?: string): Promise<string> {
+    return (await post<{ text: string }>('/free-stt', { wav, language, botId })).text;
+  },
   async transcribe(blob: Blob, language?: string): Promise<string> {
+    // No xAI key: transcribe with Gemini instead (free tier).
+    if (freeVoiceMode()) return this.freeTranscribe(await blobToWavBase64(blob), language);
     const fd = new FormData();
     if (language) fd.append('language', language);
     const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';

@@ -48,6 +48,8 @@ export const features = {
   /** Which model provider runs the Bots: Claude when its key is set, else Gemini. */
   provider: (env.anthropicKey ? 'claude' : env.geminiKey ? 'gemini' : 'demo') as 'claude' | 'gemini' | 'demo',
   voice: !!env.xaiKey,
+  /** Without xAI, voice still works for free: Gemini transcribes, the PC's own voices speak. */
+  freeVoice: !env.xaiKey && !!env.geminiKey,
   apps: !!env.composioKey,
   computer: !!env.orgoKey,
   /** Without Orgo, Bots get a browser and a working folder on this PC. */
