@@ -156,3 +156,6 @@
 .demo-banner:hover { background: color-mix(in srgb, #F59312 16%, transparent); }
 .demo-banner__dot { width: 7px; height: 7px; border-radius: 50%; background: #F59312; }
 .apps-setup__btn { margin-left: 2px; font-weight: 600; color: var(--color-text-primary); }
+.key-setup__tabs { display: flex; gap: 4px; margin: 12px auto 0; padding: 3px; border-radius: 999px; background: var(--color-bg-tertiary); }
+.key-setup__tab { padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--color-text-secondary); }
+.key-setup__tab.is-active { background: var(--color-bg-elevated); color: var(--color-text-primary); font-weight: 600; box-shadow: 0 1px 3px #0000004d; }

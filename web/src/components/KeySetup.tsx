@@ -37,11 +37,46 @@ export async function saveKeys(values: Record<string, string | null>): Promise<v
 }
 
 /** First-run screen: paste a Claude key right in the app (no files to edit). */
+const PROVIDERS = {
+  claude: {
+    name: 'Claude',
+    tab: 'Claude · best results',
+    keyName: 'ANTHROPIC_API_KEY',
+    sub: 'Crew works best with Claude. Paste your Anthropic API key and your Bots will start doing real work. It stays on this computer.',
+    link: 'https://console.anthropic.com/settings/keys',
+    linkLabel: 'console.anthropic.com',
+    step2: (
+      <>
+        Click <b>Create Key</b>, then copy it.
+      </>
+    ),
+    placeholder: 'sk-ant-…',
+    prefix: 'sk-ant-',
+  },
+  gemini: {
+    name: 'Gemini',
+    tab: 'Gemini · free tier',
+    keyName: 'GEMINI_API_KEY',
+    sub: 'On a budget? Google Gemini has a free tier. Paste a Gemini API key and your Bots will start working. It stays on this computer.',
+    link: 'https://aistudio.google.com/apikey',
+    linkLabel: 'aistudio.google.com',
+    step2: (
+      <>
+        Click <b>Create API key</b>, then copy it.
+      </>
+    ),
+    placeholder: 'AIza…',
+    prefix: 'AIza',
+  },
+} as const;
+
 export function KeySetup({ onClose }: { onClose: () => void }) {
+  const [provider, setProvider] = useState<keyof typeof PROVIDERS>('claude');
+  const p = PROVIDERS[provider];
   const [key, setKey] = useState('');
   const [state, setState] = useState<'idle' | 'saving'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const looksWrong = key.trim().length > 0 && !key.trim().startsWith('sk-ant-');
+  const looksWrong = key.trim().length > 0 && !key.trim().startsWith(p.prefix);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +84,7 @@ export function KeySetup({ onClose }: { onClose: () => void }) {
     setState('saving');
     setError(null);
     try {
-      await saveKeys({ ANTHROPIC_API_KEY: key.trim() });
+      await saveKeys({ [p.keyName]: key.trim() });
       onClose();
     } catch (err) {
       setError((err as Error).message);
@@ -67,7 +102,7 @@ export function KeySetup({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="modal-scrim key-setup" role="dialog" aria-modal="true" aria-label="Connect Claude">
+    <div className="modal-scrim key-setup" role="dialog" aria-modal="true" aria-label={`Connect ${p.name}`}>
       <form className="key-setup__card" onSubmit={save}>
         <div className="key-setup__bots">
           <BotAvatar shape="dome" color="cyan" size={44} mood="happy" />
@@ -75,18 +110,34 @@ export function KeySetup({ onClose }: { onClose: () => void }) {
           <BotAvatar shape="tv" color="orange" size={44} mood="happy" />
         </div>
         <h2 className="key-setup__title">Bring your Bots to life</h2>
-        <p className="key-setup__sub">
-          Crew runs on Claude. Paste your Anthropic API key and your Bots will start doing real work. It stays on this computer.
-        </p>
+        <div className="key-setup__tabs" role="tablist" aria-label="AI provider">
+          {(Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={provider === id}
+              className={`key-setup__tab${provider === id ? ' is-active' : ''}`}
+              onClick={() => {
+                setProvider(id);
+                setKey('');
+                setError(null);
+              }}
+            >
+              {PROVIDERS[id].tab}
+            </button>
+          ))}
+        </div>
+        <p className="key-setup__sub">{p.sub}</p>
         <ol className="key-setup__steps">
           <li>
             Open{' '}
-            <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-              console.anthropic.com
+            <a href={p.link} target="_blank" rel="noreferrer">
+              {p.linkLabel}
             </a>{' '}
             and sign in.
           </li>
-          <li>Click <b>Create Key</b>, then copy it.</li>
+          <li>{p.step2}</li>
           <li>Paste it below.</li>
         </ol>
         <input
@@ -95,15 +146,15 @@ export function KeySetup({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           spellCheck={false}
           autoFocus
-          placeholder="sk-ant-…"
+          placeholder={p.placeholder}
           value={key}
           onChange={(e) => setKey(e.target.value)}
-          aria-label="Anthropic API key"
+          aria-label={`${p.name} API key`}
         />
-        {looksWrong && <div className="key-setup__hint">Anthropic keys usually start with “sk-ant-”.</div>}
+        {looksWrong && <div className="key-setup__hint">{p.name} keys usually start with “{p.prefix}”.</div>}
         {error && <div className="card__error">{error}</div>}
         <button type="submit" className="btn btn--primary key-setup__save" disabled={!key.trim() || state === 'saving'}>
-          {state === 'saving' ? 'Connecting…' : 'Connect Claude'}
+          {state === 'saving' ? 'Connecting…' : `Connect ${p.name}`}
         </button>
         <div className="key-setup__foot">
           <button type="button" className="link-btn link-btn--small" onClick={skip}>
@@ -131,7 +182,7 @@ export function DemoKeyBanner() {
   if (ai !== false) return null;
   return (
     <button type="button" className="demo-banner" onClick={() => useConfigUI.getState().openAppSettings('keys')}>
-      <span className="demo-banner__dot" /> Demo mode · <b>Add your Claude key</b> for real answers
+      <span className="demo-banner__dot" /> Demo mode · <b>Add a Claude or Gemini key</b> for real answers
     </button>
   );
 }

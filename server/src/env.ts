@@ -15,6 +15,12 @@ export const env = {
   simpleModel: process.env.CREW_SIMPLE_MODEL ?? 'claude-haiku-5-5',
   complexModel: process.env.CREW_COMPLEX_MODEL ?? 'claude-sonnet-5-5',
 
+  /** Google Gemini: a budget option (free tier). Used when there's no Anthropic key. */
+  geminiKey: opt('GEMINI_API_KEY'),
+  /** Optional overrides; otherwise the best available Flash models are picked automatically. */
+  geminiSimpleModel: opt('GEMINI_SIMPLE_MODEL'),
+  geminiComplexModel: opt('GEMINI_COMPLEX_MODEL'),
+
   /** xAI is only used for realtime voice calls (optional). */
   xaiKey: opt('XAI_API_KEY'),
   xaiModel: process.env.XAI_MODEL ?? 'grok-4.7',
@@ -38,7 +44,9 @@ export const env = {
 };
 
 export const features = {
-  ai: !!env.anthropicKey,
+  ai: !!env.anthropicKey || !!env.geminiKey,
+  /** Which model provider runs the Bots: Claude when its key is set, else Gemini. */
+  provider: (env.anthropicKey ? 'claude' : env.geminiKey ? 'gemini' : 'demo') as 'claude' | 'gemini' | 'demo',
   voice: !!env.xaiKey,
   apps: !!env.composioKey,
   computer: !!env.orgoKey,
@@ -46,7 +54,8 @@ export const features = {
   local: !env.orgoKey && process.env.LOCAL_COMPUTER !== '0',
 };
 
-if (!features.ai) console.warn('[crew] ANTHROPIC_API_KEY not set: Bots run in demo mode');
+if (!features.ai) console.warn('[crew] No ANTHROPIC_API_KEY or GEMINI_API_KEY: Bots run in demo mode');
+else if (features.provider === 'gemini') console.warn('[crew] Using Google Gemini (no ANTHROPIC_API_KEY set)');
 if (!features.apps) console.warn('[crew] COMPOSIO_API_KEY not set: app connections are off');
 if (!features.computer) console.warn(features.local ? '[crew] ORGO_API_KEY not set: Bots use a local browser on this PC' : '[crew] Bot computers are off');
 if (!features.voice) console.warn('[crew] XAI_API_KEY not set: voice calls are off');

@@ -43,6 +43,46 @@ interface ToolDef {
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+/** Fetch a page and turn it into plain text with links kept as "text [url]" (search-result redirects decoded). */
+async function fetchReadable(url: string): Promise<string> {
+  const res = await fetch(url, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(20_000),
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 Crew' },
+  });
+  const type = res.headers.get('content-type') ?? '';
+  const body = (await res.text()).slice(0, 2_000_000);
+  if (!res.ok) return `HTTP ${res.status} from ${url}`;
+  if (!/html/i.test(type)) return body.slice(0, 20_000);
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1]?.trim() ?? '';
+  const realUrl = (href: string) => {
+    try {
+      const u = new URL(href, url);
+      return u.searchParams.get('uddg') ?? u.href; // DuckDuckGo result redirect
+    } catch {
+      return href;
+    }
+  };
+  const text = body
+    .replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, inner) => {
+      const label = String(inner).replace(/<[^>]+>/g, '').trim();
+      return label ? ` ${label} [${realUrl(href)}] ` : ' ';
+    })
+    .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+  return `${title ? `Title: ${title}\n` : ''}URL: ${res.url}\n\n${text}`.slice(0, 20_000);
+}
+
 async function shot(ctx: ToolCtx, caption: string): Promise<ToolResult> {
   const { computerId, screenId } = await screenFor(ctx.userId, ctx.botId);
   await new Promise((r) => setTimeout(r, 700));
@@ -186,6 +226,20 @@ export const TOOLS: ToolDef[] = [
       const r = await onScreen(ctx, (c, s) => orgo.bash(c, s, String(a.command), Math.min(Math.max(a.timeout_seconds ?? 120, 1), 290)));
       const out = (r.output ?? '').slice(-20000);
       return { output: JSON.stringify({ exit_code: r.exit_code, output: out }), summary: `exit ${r.exit_code}` };
+    },
+  },
+  {
+    // Only offered when running on Gemini, which has no built-in web tools.
+    name: 'fetch_url',
+    description:
+      'Fetch a web page and return its readable text and links. To search the web, fetch https://html.duckduckgo.com/html/?q=YOUR+QUERY and then fetch the most relevant results.',
+    parameters: obj({ url: { type: 'string' } }, ['url']),
+    activity: 'reading_web',
+    label: 'Reading a page',
+    impl: async (a) => {
+      const url = /^https?:\/\//i.test(String(a.url)) ? String(a.url) : `https://${a.url}`;
+      const text = await fetchReadable(url);
+      return { output: text, summary: new URL(url).hostname };
     },
   },
   {

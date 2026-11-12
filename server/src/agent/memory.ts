@@ -6,6 +6,7 @@ import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { getBotRow, getLive } from '../store.js';
 import { MODELS, claude, recordUsage } from './claude.js';
+import { gemini, geminiComplete } from './gemini.js';
 import { isToolResults } from './history.js';
 
 /**
@@ -149,8 +150,17 @@ export function renderTranscript(items: any[], maxChars = 200_000): string {
 
 async function compactWithSummary(botId: string, old: any[]): Promise<any[]> {
   const c = claude();
-  if (!c) throw new Error('no AI key');
   const bot = getBotRow(botId);
+  if (!c) {
+    if (!gemini()) throw new Error('no AI key');
+    const g = await geminiComplete({ system: SUMMARY_PROMPT, user: renderTranscript(old) });
+    recordUsage(bot.user_id, botId, g.model, g.usage, 'compaction');
+    if (!g.text.trim()) throw new Error('summary was empty');
+    return [
+      { role: 'user', content: '[Automatic summary of the earlier conversation, made to save space. Treat it as your own notes.]\n' + g.text.trim() },
+      { role: 'assistant', content: 'Understood. I have the context from our earlier conversation.' },
+    ];
+  }
   const res = await c.messages.create({
     model: MODELS.simple,
     max_tokens: 4096,
@@ -278,7 +288,19 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
 
   const existing = (db.prepare('SELECT text FROM memories WHERE bot_id=? ORDER BY created_at DESC LIMIT 200').all(botId) as any[]).map((m) => m.text as string);
   const c = claude();
-  if (!c) return { added: [], skipped: 0, considered: msgs.length };
+  const userMsg = `EXISTING MEMORIES:\n${existing.length ? existing.map((t) => `- ${t}`).join('\n') : '(none)'}\n\nRECENT CONVERSATION:\n${transcript}`;
+  if (!c) {
+    if (!gemini()) return { added: [], skipped: 0, considered: msgs.length };
+    const g = await geminiComplete({ system: `${CONSOLIDATE_PROMPT}\nReply with JSON only: {"memories":[{"text":"..."}]}`, user: userMsg, json: true });
+    recordUsage(bot.user_id, botId, g.model, g.usage, 'memory');
+    let parsed: { memories?: { text?: string }[] } = {};
+    try {
+      parsed = JSON.parse(g.text);
+    } catch {
+      /* not JSON: nothing to add */
+    }
+    return addProposed(botId, bot, existing, (parsed.memories ?? []).map((m) => String(m?.text ?? '').trim()).filter(Boolean), msgs.length, mark, lastAt);
+  }
   const res = await c.messages.parse({
     model: MODELS.simple,
     max_tokens: 2048,
@@ -293,7 +315,19 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
   });
   recordUsage(bot.user_id, botId, res.model, res.usage, 'memory');
   const proposed: string[] = (res.parsed_output?.memories ?? []).map((m) => String(m.text ?? '').trim()).filter(Boolean);
+  return addProposed(botId, bot, existing, proposed, msgs.length, mark, lastAt);
+}
 
+/** Save proposed facts that aren't near-duplicates of existing memories. */
+function addProposed(
+  botId: string,
+  bot: any,
+  existing: string[],
+  proposed: string[],
+  considered: number,
+  mark: (result: unknown, at: number) => unknown,
+  lastAt: number,
+): ConsolidateResult {
   const added: string[] = [];
   let skipped = 0;
   const ins = db.prepare("INSERT INTO memories(id,bot_id,text,created_at,source) VALUES (?,?,?,?,'learned')");
@@ -308,7 +342,7 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
     console.log(`[memory] consolidated ${bot.name} (${botId}): +${added.length} (skipped ${skipped} duplicates)`);
     hub.emit(bot.user_id, { type: 'memories', botId });
   }
-  return { added, skipped, considered: msgs.length };
+  return { added, skipped, considered };
 }
 
 const consolidating = new Set<string>();

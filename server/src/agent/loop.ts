@@ -11,6 +11,8 @@ import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
 import { MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type Tier } from './claude.js';
 import { runDemoTurn } from './demo.js';
+import { geminiTier, geminiTurn } from './gemini.js';
+import OpenAI from 'openai';
 import { features } from '../env.js';
 
 // Bot runtime on Claude (Haiku for quick work, Sonnet for harder work).
@@ -107,7 +109,8 @@ async function runTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
   if (!bot) return;
   const client = claude();
-  if (!client) return runDemoTurn(botId, trigger);
+  const useGemini = !client && features.provider === 'gemini';
+  if (!client && !useGemini) return runDemoTurn(botId, trigger);
 
   const userId: string = bot.user_id;
   const ctrl = new AbortController();
@@ -130,25 +133,34 @@ async function runTurn(botId: string, trigger: Trigger) {
       const paused = await processCalls(ctx, st);
       if (paused || st.endTurn) return;
     } else {
-      if (trigger.type === 'user') tier = (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier;
+      if (trigger.type === 'user') tier = client ? (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier : geminiTier(trigger.text);
       const item = triggerItem(trigger);
       if (item) appendHistory(botId, [item]);
     }
 
-    const tools: Anthropic.Beta.BetaToolUnion[] = [
-      ...toClaudeTools(functionSchemas().filter((t) => features.computer || features.local || !COMPUTER_TOOLS.test(t.name))),
-      ...toClaudeTools(await composioTools(userId)),
-      ...(tier === 'complex'
-        ? ([
-            { type: 'web_search_20260209', name: 'web_search', max_uses: 5 },
-            { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 },
-          ] as Anthropic.Beta.BetaToolUnion[])
-        : []),
-    ];
+    // Our own tools; `fetch_url` stands in for Claude's server-side web tools when running on Gemini.
+    const ownTools = functionSchemas().filter(
+      (t) => (features.computer || features.local || !COMPUTER_TOOLS.test(t.name)) && (useGemini || t.name !== 'fetch_url'),
+    );
+    const appTools = await composioTools(userId);
+    const tools: Anthropic.Beta.BetaToolUnion[] = useGemini
+      ? []
+      : [
+          ...toClaudeTools(ownTools),
+          ...toClaudeTools(appTools),
+          ...(tier === 'complex'
+            ? ([
+                { type: 'web_search_20260209', name: 'web_search', max_uses: 5 },
+                { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 },
+              ] as Anthropic.Beta.BetaToolUnion[])
+            : []),
+        ];
 
     for (let step = 0; step < MAX_STEPS; step++) {
       if (ctrl.signal.aborted) throw new Error('interrupted');
-      const message = await callModel(client, ctx, tier, tools, ctrl.signal);
+      const message = client
+        ? await callModel(client, ctx, tier, tools, ctrl.signal)
+        : await callGemini(ctx, tier, [...ownTools, ...appTools], ctrl.signal);
       appendHistory(botId, [{ role: 'assistant', content: message.content }]);
 
       if (message.stop_reason === 'pause_turn') continue; // a server tool is still working
@@ -366,6 +378,45 @@ async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Ant
   return message;
 }
 
+// ---------- Gemini model call (budget option) ----------
+
+async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: AbortSignal): Promise<Anthropic.Beta.BetaMessage> {
+  const { botId, userId } = ctx;
+  const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
+  const messages = pruneImages(repairHistory(history));
+
+  let msgSeq: number | null = null;
+  let text = '';
+  let lastFlush = 0;
+  const flush = (streaming: boolean) => {
+    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
+    if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
+    else updateRow(botId, msgSeq, b);
+    lastFlush = Date.now();
+  };
+
+  const r = await geminiTurn({
+    tier,
+    system: await systemPrompt(userId, botId),
+    history: messages,
+    tools: rawTools,
+    signal,
+    onText: (delta) => {
+      if (!text) setLive(botId, { activity: { kind: 'working', since: now() } });
+      text += delta;
+      if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
+    },
+  });
+
+  if (text) {
+    flush(false);
+    db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
+  }
+  recordUsage(userId, botId, r.model, r.usage);
+  noteUsage(botId, r.usage.input_tokens, history.length);
+  return { content: r.content, stop_reason: r.stop_reason, model: r.model, usage: r.usage } as unknown as Anthropic.Beta.BetaMessage;
+}
+
 // ---------- misc ----------
 
 function describeArgs(args: any): string {
@@ -379,6 +430,12 @@ function describeError(e: unknown): string {
   if (e instanceof Anthropic.AuthenticationError) return "Your Claude (Anthropic) key isn't valid. Paste a new one in Settings → Keys.";
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the AI provider. Try again shortly.';
   if (e instanceof Anthropic.APIError) return `AI provider error (${e.status}): ${e.message}`;
+  if (e instanceof OpenAI.APIError) {
+    if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return "Your Gemini key isn't valid. Paste a new one in Settings → Keys.";
+    if (e.status === 400) return `Gemini couldn't handle that request (400): ${e.message.slice(0, 200)}`;
+    if (e.status === 429) return 'Gemini rate limit reached (the free tier allows a limited number of requests per minute and day). Try again in a minute.';
+    return `Gemini error (${e.status}): ${e.message}`;
+  }
   return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;
 }
 

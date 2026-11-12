@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../../store';
 
-type KeyName = 'ANTHROPIC_API_KEY' | 'COMPOSIO_API_KEY' | 'ORGO_API_KEY' | 'ORGO_WORKSPACE_ID' | 'XAI_API_KEY';
+type KeyName = 'ANTHROPIC_API_KEY' | 'GEMINI_API_KEY' | 'COMPOSIO_API_KEY' | 'ORGO_API_KEY' | 'ORGO_WORKSPACE_ID' | 'XAI_API_KEY';
 type KeyInfo = { set: boolean; hint: string | null; external: boolean };
 type KeysResponse = { keys: Record<KeyName, KeyInfo>; features: Record<string, boolean> };
 
 const KEYS: { name: KeyName; label: string; what: string; link: string; linkLabel: string; placeholder: string }[] = [
-  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', what: 'Real answers from Claude. Without it, Bots give demo replies.', link: 'https://console.anthropic.com/settings/keys', linkLabel: 'Get a key', placeholder: 'sk-ant-…' },
+  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', what: 'Real answers from Claude (recommended). Without a Claude or Gemini key, Bots give demo replies.', link: 'https://console.anthropic.com/settings/keys', linkLabel: 'Get a key', placeholder: 'sk-ant-…' },
+  { name: 'GEMINI_API_KEY', label: 'Google Gemini (budget)', what: 'A cheaper alternative with a free tier. Used when there’s no Anthropic key; Claude gives better results.', link: 'https://aistudio.google.com/apikey', linkLabel: 'Get a free key', placeholder: 'AIza…' },
   { name: 'COMPOSIO_API_KEY', label: 'Composio', what: 'Connect apps like Gmail, Slack and Notion, and sign in with Google.', link: 'https://platform.composio.dev', linkLabel: 'Get a key', placeholder: 'ak_…' },
   { name: 'ORGO_API_KEY', label: 'Orgo (optional)', what: 'Cloud computers for Bots. Without it, Bots use a free browser on this PC.', link: 'https://www.orgo.ai', linkLabel: 'Get a key', placeholder: 'sk_live_…' },
   { name: 'ORGO_WORKSPACE_ID', label: 'Orgo workspace ID', what: 'Only needed with an Orgo key.', link: 'https://www.orgo.ai', linkLabel: 'Orgo', placeholder: 'workspace id' },

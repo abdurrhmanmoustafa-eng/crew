@@ -13,7 +13,7 @@ export const MODELS: Record<Tier, string> = { simple: env.simpleModel, complex: 
 let client: Anthropic | null = null;
 /** The Claude client, or null in demo mode (no ANTHROPIC_API_KEY). */
 export function claude(): Anthropic | null {
-  if (!features.ai) return null;
+  if (!env.anthropicKey) return null;
   return (client ??= new Anthropic({ apiKey: env.anthropicKey, timeout: 360_000 }));
 }
 
@@ -42,12 +42,17 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  // Gemini paid-tier list prices (free-tier keys aren't charged).
+  'gemini-2.5-flash-lite': { input: 0.1, output: 0.4, cacheRead: 0.025 },
+  'gemini-2.5-flash': { input: 0.3, output: 2.5, cacheRead: 0.075 },
+  'gemini-2.5-pro': { input: 1.25, output: 10, cacheRead: 0.31 },
 };
 
 type UsageLike = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
 
 export function costOf(model: string, u: UsageLike): number {
-  const key = Object.keys(PRICES).find((k) => model.startsWith(k)) ?? MODELS.complex;
+  // Longest matching prefix wins (so 'gemini-2.5-flash-lite' isn't priced as 'gemini-2.5-flash').
+  const key = Object.keys(PRICES).filter((k) => model.startsWith(k)).sort((a, b) => b.length - a.length)[0] ?? (model.includes('flash-lite') ? 'gemini-2.5-flash-lite' : model.includes('flash') ? 'gemini-2.5-flash' : MODELS.complex);
   const p = PRICES[key] ?? PRICES['claude-sonnet-5-5'];
   const read = u.cache_read_input_tokens ?? 0;
   const write = u.cache_creation_input_tokens ?? 0;
