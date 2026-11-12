@@ -7,6 +7,7 @@ import type { MessageBody, ToolCallBody } from '../types.js';
 import { composioTools, toolkitInfo } from '../composio.js';
 import { systemPrompt } from './prompt.js';
 import { repairHistory, forClaude } from './history.js';
+import { aiBlockedReason } from '../plans.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
 import { MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type Tier } from './claude.js';
@@ -113,6 +114,12 @@ async function runTurn(botId: string, trigger: Trigger) {
   if (!client && !useGemini) return runDemoTurn(botId, trigger);
 
   const userId: string = bot.user_id;
+  // Monthly AI allowance (cloud plans): stop before spending anything.
+  const blocked = aiBlockedReason(userId);
+  if (blocked) {
+    if (trigger.type === 'user' || trigger.type === 'resume') appendRow(botId, 'notice', { type: 'notice', text: blocked, tone: 'warn' });
+    return;
+  }
   const ctrl = new AbortController();
   aborts.set(botId, ctrl);
   let depth = trigger.type === 'bot' ? trigger.depth : 0;

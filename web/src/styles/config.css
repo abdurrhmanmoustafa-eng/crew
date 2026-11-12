@@ -225,3 +225,8 @@
 .keys-badge--on { color: #10AB61; background: color-mix(in srgb, #10AB61 14%, transparent); }
 .keys-badge--bad { color: var(--color-danger-text, #E5484D); background: color-mix(in srgb, #E5484D 14%, transparent); }
 .keys-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+
+/* Plan & usage meter */
+.usage-meter { height: 8px; border-radius: 99px; background: var(--color-bg-tertiary, #eee); overflow: hidden; margin-top: 10px; }
+.usage-meter__fill { display: block; height: 100%; border-radius: 99px; background: var(--color-primary, #8F59F9); transition: width .4s ease; }
+.usage-meter__fill.is-high { background: #E5484D; }

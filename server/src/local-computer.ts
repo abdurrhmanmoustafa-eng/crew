@@ -12,7 +12,8 @@ import { env } from './env.js';
 
 export const WIDTH = 1280;
 export const HEIGHT = 800;
-const MAX_OPEN = 4;
+/** Browsers open at once (each uses ~150-300 MB). Set CREW_MAX_BROWSERS on a server. */
+const MAX_OPEN = Math.max(1, Number(process.env.CREW_MAX_BROWSERS ?? 4));
 const IDLE_CLOSE_MS = 20 * 60_000;
 
 const dataRoot = path.dirname(env.dbPath);
@@ -28,6 +29,8 @@ const opening = new Map<string, Promise<Session>>();
 
 /** Browsers to try, in order. Edge ships with Windows; Chrome is common everywhere. */
 const CHANNELS = (process.env.CREW_BROWSER ? [process.env.CREW_BROWSER] : ['msedge', 'chrome']) as string[];
+/** Servers: point at an installed Chromium (e.g. /usr/bin/chromium in the Docker image). */
+const BROWSER_PATH = process.env.CREW_BROWSER_PATH ?? '';
 
 async function launch(botId: string): Promise<Session> {
   fs.mkdirSync(profileDir(botId), { recursive: true });
@@ -37,14 +40,15 @@ async function launch(botId: string): Promise<Session> {
     if (lru) await closeBrowser(lru[0]);
   }
   let lastErr: unknown;
-  for (const channel of CHANNELS) {
+  for (const channel of BROWSER_PATH ? ['path'] : CHANNELS) {
     try {
       const context = await chromium.launchPersistentContext(profileDir(botId), {
-        channel,
+        ...(BROWSER_PATH ? { executablePath: BROWSER_PATH } : { channel }),
         headless: process.env.CREW_BROWSER_HEADED !== '1',
         viewport: { width: WIDTH, height: HEIGHT },
         deviceScaleFactor: 1,
-        args: ['--no-first-run', '--no-default-browser-check', '--disable-features=Translate'],
+        // Containers: the container is the sandbox (Chromium's own sandbox needs privileges Docker doesn't grant).
+        args: ['--no-first-run', '--no-default-browser-check', '--disable-features=Translate', ...(process.env.CREW_BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [])],
       });
       const page = context.pages()[0] ?? (await context.newPage());
       context.on('page', (p) => {

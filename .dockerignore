@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+data
+desktop
+video
+tests
+docs
+design
+assets
+.env
+.env.*
+*.db
+*.db-*
+.git
+**/*.log
+web/public/film

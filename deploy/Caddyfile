@@ -1,0 +1,5 @@
+# HTTPS certificates are issued and renewed automatically for your domain.
+{$CREW_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy crew:8787
+}

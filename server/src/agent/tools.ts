@@ -568,7 +568,9 @@ const LOCAL: Record<string, Partial<ToolDef>> = {
   },
 };
 
-const ACTIVE: ToolDef[] = TOOLS.map((t) => (features.local && LOCAL[t.name] ? { ...t, ...LOCAL[t.name] } : t));
+const ACTIVE: ToolDef[] = TOOLS.map((t) => (features.local && LOCAL[t.name] ? { ...t, ...LOCAL[t.name] } : t))
+  // In the cloud, a local shell would run on the shared server: never offer it.
+  .filter((t) => !(features.cloud && features.local && t.name === 'shell'));
 
 export const toolMap = new Map(ACTIVE.map((t) => [t.name, t]));
 

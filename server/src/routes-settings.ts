@@ -9,7 +9,8 @@ import { KEY_NAMES, fromEnvironment, readKeys, writeKeys, type KeyName } from '.
 export const settingsApi = new Hono<AuthVars>();
 settingsApi.use('/settings/*', requireUser);
 
-const isLocal = (host: string | undefined) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host ?? '');
+// In the cloud, keys live in the server's environment: the Keys screen never answers there.
+const isLocal = (host: string | undefined) => !features.cloud && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host ?? '');
 const hint = (v: string) => (v.length > 12 ? `${v.slice(0, 7)}…${v.slice(-4)}` : '••••');
 
 settingsApi.get('/settings/keys', (c) => {

@@ -14,6 +14,8 @@ export function SignIn() {
   const devLogin = useStore((s) => s.devLogin);
   const google = useStore((s) => s.google);
   const checkAuth = useStore((s) => s.checkAuth);
+  const cloud = useStore((s) => !!s.features?.cloud);
+  const needsCode = useStore((s) => !!s.features?.signupCode);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,8 @@ export function SignIn() {
         </div>
         <h1 className="signin__title">Welcome to Crew</h1>
         <p className="signin__sub">AI teammates you hand real work to.</p>
-        {devLogin && (
+        {cloud && <PasswordForm needsCode={needsCode} onDone={checkAuth} />}
+        {devLogin && !cloud && (
           <form className="signin__form" onSubmit={submit}>
             <input className="text-input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" autoFocus />
             <input className="text-input" type="email" placeholder="Work email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Work email" />
@@ -57,7 +60,7 @@ export function SignIn() {
         )}
         {google && (
           <>
-            {devLogin && <div className="signin__divider"><span>or</span></div>}
+            {(devLogin || cloud) && <div className="signin__divider"><span>or</span></div>}
             <a className="btn btn--secondary signin__google" href="/api/auth/google/start">
               <GoogleG /> Continue with Google
             </a>
@@ -65,10 +68,52 @@ export function SignIn() {
         )}
         {error && <div className="card__error signin__error">{error}</div>}
         <p className="signin__foot">
-          {google ? 'By continuing you agree to the Terms and Privacy Policy.' : 'Local sign-in for development. Google sign-in turns on with app connections.'}
+          {google || cloud ? 'By continuing you agree to the Terms and Privacy Policy.' : 'Local sign-in for development. Google sign-in turns on with app connections.'}
         </p>
       </div>
     </div>
+  );
+}
+
+/** Cloud sign-in: log in, or create an account (with an invite code during a private beta). */
+function PasswordForm({ needsCode, onDone }: { needsCode: boolean; onDone: () => Promise<void> }) {
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const signup = mode === 'signup';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (signup) await api.signup({ email: email.trim(), name: name.trim(), password, code: code.trim() || undefined });
+      else await api.login(email.trim(), password);
+      await onDone();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="signin__form" onSubmit={submit}>
+      {signup && <input className="text-input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" autoComplete="name" />}
+      <input className="text-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" autoComplete="email" autoFocus />
+      <input className="text-input" type="password" placeholder={signup ? 'Password (8+ characters)' : 'Password'} value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Password" autoComplete={signup ? 'new-password' : 'current-password'} />
+      {signup && needsCode && <input className="text-input" placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Invite code" />}
+      <button type="submit" className="btn btn--primary" disabled={busy || !email.trim() || !password || (signup && (!name.trim() || (needsCode && !code.trim())))}>
+        {busy ? (signup ? 'Creating account…' : 'Logging in…') : signup ? 'Create account' : 'Log in'}
+      </button>
+      {error && <div className="card__error signin__error">{error}</div>}
+      <button type="button" className="link-btn link-btn--small" onClick={() => { setMode(signup ? 'login' : 'signup'); setError(null); }}>
+        {signup ? 'Already have an account? Log in' : 'New to Crew? Create an account'}
+      </button>
+    </form>
   );
 }
 

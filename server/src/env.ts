@@ -4,6 +4,9 @@ import crypto from 'node:crypto';
 
 const opt = (name: string) => (process.env[name] ?? '').trim();
 
+/** CREW_CLOUD=1: hosted for many users (real accounts, HTTPS, no tools that touch the host machine). */
+const CLOUD = process.env.CREW_CLOUD === '1';
+
 export const env = {
   port: Number(process.env.PORT ?? 8787),
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
@@ -37,8 +40,12 @@ export const env = {
 
   /** Set SESSION_SECRET in production; a random one is used for local development. */
   sessionSecret: opt('SESSION_SECRET') || crypto.randomBytes(32).toString('hex'),
-  /** Email + name sign-in without a password. On by default until real sign-in is configured. */
-  localLogin: process.env.LOCAL_LOGIN !== '0',
+  /** Hosted mode (see CLOUD above). */
+  cloud: CLOUD,
+  /** Cloud: if set, new accounts need this invite code (handy for a private beta). */
+  signupCode: opt('SIGNUP_CODE'),
+  /** Email + name sign-in without a password: for running Crew on your own PC only. Never on in the cloud unless forced. */
+  localLogin: CLOUD ? process.env.LOCAL_LOGIN === '1' : process.env.LOCAL_LOGIN !== '0',
   devLogin: process.env.DEV_LOGIN === '1',
   dbPath: process.env.DB_PATH ?? path.join(dataDir(), 'crew.db'),
 };
@@ -52,6 +59,10 @@ export const features = {
   freeVoice: !env.xaiKey && !!env.geminiKey,
   apps: !!env.composioKey,
   computer: !!env.orgoKey,
+  /** Hosted for many users: email + password accounts, secure cookies, no shell on the server. */
+  cloud: CLOUD,
+  /** Cloud sign-ups need an invite code. */
+  signupCode: CLOUD && !!opt('SIGNUP_CODE'),
   /** Without Orgo, Bots get a browser and a working folder on this PC. */
   local: !env.orgoKey && process.env.LOCAL_COMPUTER !== '0',
 };

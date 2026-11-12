@@ -27,6 +27,8 @@ export interface RoomMember { id: string; name: string; label: string; avatarSha
 export const api = {
   me: () => req<{ user: User | null; devLogin: boolean; google?: boolean; features?: Record<string, boolean> }>('GET', '/auth/me'),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
+  signup: (b: { email: string; name: string; password: string; code?: string }) => req<{ ok: true }>('POST', '/auth/signup', b),
+  login: (email: string, password: string) => req<{ ok: true }>('POST', '/auth/login', { email, password }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),

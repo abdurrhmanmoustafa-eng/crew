@@ -24,6 +24,7 @@ import { settingsApi } from './routes-settings.js';
 import { closeAll as closeLocalBrowsers } from './local-computer.js';
 import { startIdleWatcher } from './idle.js';
 import { startMemoryConsolidation } from './agent/memory.js';
+import { startBackups } from './backup.js';
 
 if (!desSelfTest()) throw new Error('DES self-test failed');
 initSubagents();
@@ -55,6 +56,7 @@ initProactive(enqueue);
 } else console.log('[crew] scheduler disabled (CREW_NO_SCHEDULER=1)');
 startIdleWatcher();
 startMemoryConsolidation();
+if (env.cloud) startBackups();
 
 // Close local Bot browsers on shutdown.
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { void closeLocalBrowsers().finally(() => process.exit(0)); });

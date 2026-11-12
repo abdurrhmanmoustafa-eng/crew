@@ -5,6 +5,8 @@ import { env, features } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { createSession, destroySession, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
+import { hashPassword, rateLimiter, verifyPassword } from './lib/password.js';
+import { setPlan, usageStatus } from './plans.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, deleteNoticeRow, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, refreshComputer, suspendComputer } from './computer.js';
@@ -92,12 +94,57 @@ api.post('/auth/dev', async (c) => {
   return c.json({ ok: true });
 });
 
+// Email + password accounts (the cloud sign-in).
+const authLimit = rateLimiter(10, 15 * 60 * 1000); // 10 tries per 15 min per IP + email
+const clientIp = (c: any) => (c.req.header('x-forwarded-for') ?? '').split(',')[0].trim() || 'local';
+const validEmail = (e: unknown) => typeof e === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()) && e.length <= 254;
+
+api.post('/auth/signup', async (c) => {
+  const { email, name, password, code } = await c.req.json<{ email?: string; name?: string; password?: string; code?: string }>().catch(() => ({} as any));
+  if (!authLimit(`signup:${clientIp(c)}`)) return c.json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  if (env.signupCode && (code ?? '').trim() !== env.signupCode) return c.json({ error: 'That invite code isn’t right.' }, 403);
+  if (!validEmail(email)) return c.json({ error: 'Enter a valid email.' }, 400);
+  if (!name?.trim()) return c.json({ error: 'Enter your name.' }, 400);
+  if (typeof password !== 'string' || password.length < 8 || password.length > 200) return c.json({ error: 'Use a password of at least 8 characters.' }, 400);
+  const exists = db.prepare('SELECT id FROM users WHERE lower(email)=lower(?)').get(email!.trim()) as any;
+  if (exists) return c.json({ error: 'An account with that email already exists. Log in instead.' }, 409);
+  const { id } = findOrCreateUser(email!.trim(), name.trim().slice(0, 80));
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(password), id);
+  createSession(c, id);
+  return c.json({ ok: true });
+});
+
+api.post('/auth/login', async (c) => {
+  const { email, password } = await c.req.json<{ email?: string; password?: string }>().catch(() => ({} as any));
+  if (!validEmail(email) || typeof password !== 'string') return c.json({ error: 'Enter your email and password.' }, 400);
+  if (!authLimit(`login:${clientIp(c)}:${email!.toLowerCase()}`)) return c.json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  const u = db.prepare('SELECT id, password_hash FROM users WHERE lower(email)=lower(?)').get(email!.trim()) as any;
+  if (!u || !verifyPassword(password, u.password_hash)) return c.json({ error: 'Wrong email or password.' }, 401);
+  createSession(c, u.id);
+  return c.json({ ok: true });
+});
+
 api.post('/auth/logout', (c) => { destroySession(c); return c.json({ ok: true }); });
 
 // everything below requires a session
 api.use('/*', async (c, next) => {
   if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/apps/callback') || c.req.path === '/api/health') return next();
   return requireUser(c, next);
+});
+
+// ---------- plan & usage ----------
+
+api.get('/usage', (c) => c.json(usageStatus(c.get('user').id)));
+
+/** Change someone's plan (until payments do it): only for emails listed in ADMIN_EMAILS. */
+api.post('/admin/plan', async (c) => {
+  const admins = (process.env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  if (!admins.includes(c.get('user').email.toLowerCase())) return c.json({ error: 'forbidden' }, 403);
+  const { email, plan } = await c.req.json<{ email?: string; plan?: string }>().catch(() => ({} as any));
+  const u = db.prepare('SELECT id FROM users WHERE lower(email)=lower(?)').get(String(email ?? '')) as any;
+  if (!u) return c.json({ error: 'no such user' }, 404);
+  try { setPlan(u.id, String(plan)); } catch (e) { return c.json({ error: (e as Error).message }, 400); }
+  return c.json({ ok: true, usage: usageStatus(u.id) });
 });
 
 // ---------- events (SSE) ----------

@@ -12,6 +12,7 @@ import { appendRow, emitBot, getBotRow, getLive, listRoutines, listTasks, update
 import { enqueue } from './agent/loop.js';
 import { geminiTranscribe } from './agent/gemini.js';
 import { recordUsage } from './agent/claude.js';
+import { aiBlockedReason } from './plans.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 
@@ -254,6 +255,8 @@ voiceApi.post('/free-stt', async (c) => {
   const user = c.get('user');
   const p = await c.req.json<{ wav?: string; language?: string; botId?: string }>().catch(() => ({} as any));
   if (!p.wav || typeof p.wav !== 'string') return c.json({ error: 'audio required' }, 400);
+  const blocked = aiBlockedReason(user.id);
+  if (blocked) return c.json({ error: blocked }, 402);
   if (p.wav.length > 20 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
   try {
     const r = await geminiTranscribe(p.wav, p.language);

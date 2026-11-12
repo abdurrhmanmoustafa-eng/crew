@@ -27,6 +27,9 @@ export function AppSettings() {
   const section = useConfigUI((s) => s.appSettings);
   const close = useConfigUI((s) => s.closeAppSettings);
   const open = useConfigUI((s) => s.openAppSettings);
+  // In the cloud, keys belong to the server, not to each customer.
+  const cloud = useStore((s) => !!s.features?.cloud);
+  const sections = SECTIONS.filter((s) => !(cloud && s.id === 'keys'));
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-root')) { e.preventDefault(); close(); } };
     window.addEventListener('keydown', k);
@@ -38,7 +41,7 @@ export function AppSettings() {
       <aside className="app-settings__nav">
         <button type="button" className="app-settings__back" onClick={close}><Glyph name="arrow_left" size={14} /> Back to Bots</button>
         <div className="app-settings__heading">Settings</div>
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <button key={s.id} type="button" className={`cfg-nav__item${section === s.id ? ' is-active' : ''}`} onClick={() => open(s.id)} aria-current={section === s.id || undefined}>
             {s.label}
           </button>
@@ -48,7 +51,7 @@ export function AppSettings() {
         <button type="button" className="app-settings__close icon-btn" onClick={close} aria-label="Close settings" title="Close (Esc)"><Icon name="close" opacity={0.8} /></button>
         <div className="app-settings__page">
           {section === 'general' && <GeneralSection />}
-          {section === 'keys' && <KeysSection />}
+          {section === 'keys' && !cloud && <KeysSection />}
           {section === 'computer' && <ComputerSection />}
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
@@ -279,6 +282,46 @@ function AccountSection() {
           </div>
         </div>
       </section>
+      <UsageSection />
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+type Usage = { enforced: boolean; plan: string; limitUsd: number; usedUsd: number; percent: number; over: boolean; resetsAt: number };
+
+/** This month's AI use against the plan's allowance. */
+function UsageSection() {
+  const [u, setU] = useState<Usage | null>(null);
+  useEffect(() => {
+    fetch('/api/usage', { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then(setU).catch(() => {});
+  }, []);
+  if (!u) return null;
+  const planName = u.plan.charAt(0).toUpperCase() + u.plan.slice(1);
+  const resets = new Date(u.resetsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">Plan & usage</div>
+      <div className="cfg-card">
+        <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">{u.enforced ? `${planName} plan` : 'Your own keys'}</div>
+            <div className="cfg-row__sub">
+              {u.enforced
+                ? u.over
+                  ? `You've used this month's AI allowance. It resets on ${resets}.`
+                  : `${u.percent}% of this month's AI allowance used · resets ${resets}`
+                : `AI this month: $${u.usedUsd.toFixed(2)} (billed to your own keys, no cap)`}
+            </div>
+            {u.enforced && (
+              <div className="usage-meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={u.percent} aria-label="AI allowance used">
+                <span className={`usage-meter__fill${u.percent >= 90 ? ' is-high' : ''}`} style={{ width: `${u.percent}%` }} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
