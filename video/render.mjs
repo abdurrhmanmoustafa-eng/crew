@@ -16,6 +16,9 @@ const URL_ = process.env.FILM_URL ?? 'http://localhost:5199/video.html?render=1'
 const args = process.argv.slice(2);
 const sheetArg = args.includes('--sheet') ? args[args.indexOf('--sheet') + 1] : null;
 const audioOnly = args.includes('--audio-only');
+const encodeOnly = args.includes('--encode-only'); // reuse frames + soundtrack already in out/
+const vbitrate = args.includes('--bitrate') ? Number(args[args.indexOf('--bitrate') + 1]) : 14_000_000;
+const abitrate = vbitrate < 6_000_000 ? 128000 : 192000;
 const dest = args.includes('--out') ? args[args.indexOf('--out') + 1] : path.join(OUT, 'crew-launch.mp4');
 
 fs.mkdirSync(FRAMES, { recursive: true });
@@ -50,18 +53,20 @@ if (sheetArg) {
 }
 
 // 0. Build the soundtrack in the film page.
-console.log('building soundtrack…');
-const wavB64 = await page.evaluate(() => window.__soundtrack());
 const WAV = path.join(OUT, 'soundtrack.wav');
-fs.writeFileSync(WAV, Buffer.from(wavB64, 'base64'));
-console.log('soundtrack', WAV);
+if (!encodeOnly) {
+  console.log('building soundtrack…');
+  const wavB64 = await page.evaluate(() => window.__soundtrack());
+  fs.writeFileSync(WAV, Buffer.from(wavB64, 'base64'));
+  console.log('soundtrack', WAV);
+}
 if (audioOnly) { await browser.close(); process.exit(0); }
 
 // 1. Capture every frame.
 const total = Math.round(duration * FPS);
 console.log(`capturing ${total} frames (${duration.toFixed(1)}s)`);
 const t0 = Date.now();
-for (let i = 0; i < total; i++) {
+for (let i = 0; i < (encodeOnly ? 0 : total); i++) {
   fs.writeFileSync(path.join(FRAMES, `${String(i).padStart(6, '0')}.jpg`), await frameAt(i / FPS));
   if (i % 150 === 0) console.log(`  frame ${i}/${total} (${Math.round((Date.now() - t0) / 1000)}s)`);
 }
@@ -69,18 +74,19 @@ for (let i = 0; i < total; i++) {
 // 2. Encode in the browser (H.264 via WebCodecs) and write the MP4.
 const muxer = fs.readFileSync(path.join(here, 'node_modules/mp4-muxer/build/mp4-muxer.mjs'));
 const encodeHtml = `<!doctype html><script type="module">
+const VBITRATE = ${vbitrate}, ABITRATE = ${abitrate};
 import { Muxer, ArrayBufferTarget } from '/mp4-muxer.mjs';
 window.encode = async (total, fps) => {
   const totalFrames = total;
   const actx = new AudioContext({ sampleRate: 48000 });
   const audio = await actx.decodeAudioData(await (await fetch('/soundtrack.wav')).arrayBuffer());
   let acodec = 'mp4a.40.2';
-  const acfg = (c) => ({ codec: c, sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 });
+  const acfg = (c) => ({ codec: c, sampleRate: 48000, numberOfChannels: 2, bitrate: ABITRATE });
   let mAudio = 'aac';
   if (!(await AudioEncoder.isConfigSupported(acfg(acodec))).supported) { acodec = 'opus'; mAudio = 'opus'; }
   const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: 1920, height: 1080, frameRate: fps }, audio: { codec: mAudio, sampleRate: 48000, numberOfChannels: 2 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
   let codec = 'avc1.640028';
-  const cfg = (c) => ({ codec: c, width: 1920, height: 1080, bitrate: 14_000_000, framerate: fps, avc: { format: 'avc' } });
+  const cfg = (c) => ({ codec: c, width: 1920, height: 1080, bitrate: VBITRATE, framerate: fps, avc: { format: 'avc' } });
   if (!(await VideoEncoder.isConfigSupported(cfg(codec))).supported) codec = 'avc1.4d0028';
   const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { throw e; } });
   enc.configure(cfg(codec));
