@@ -58,7 +58,7 @@ function mapStatus(s: string): ComputerState['status'] {
 
 /** Make sure the user's box exists and is running. Returns the Orgo computer UUID. */
 export function ensureComputer(userId: string): Promise<string> {
-  if (!features.computer) return Promise.reject(new Error("Bot computers aren't set up yet: add ORGO_API_KEY to .env."));
+  if (!features.computer) return Promise.reject(new Error("Cloud computers aren't set up: add an Orgo key in Settings → Keys."));
   const existing = inflight.get(userId);
   if (existing) return existing;
   const p = (async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useStore } from '../../store';
 
 type KeyName = 'ANTHROPIC_API_KEY' | 'COMPOSIO_API_KEY' | 'ORGO_API_KEY' | 'ORGO_WORKSPACE_ID' | 'XAI_API_KEY';
 type KeyInfo = { set: boolean; hint: string | null; external: boolean };
@@ -63,6 +64,7 @@ export function KeysSection() {
       setDraft({});
       setRemoving(new Set());
       await load();
+      await useStore.getState().checkAuth();
       setState('done');
       setTimeout(() => setState('idle'), 2500);
     } catch (e) {

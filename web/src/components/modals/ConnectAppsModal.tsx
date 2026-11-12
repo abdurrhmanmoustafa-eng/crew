@@ -7,6 +7,7 @@ import { Icon } from '../Icon';
 import { Menu } from '../Menu';
 import { ToolkitLogo } from '../ToolkitLogo';
 import { Modal } from './Modal';
+import { useConfigUI } from '../../configStore';
 
 /** Design pill → backend (Composio) category. */
 const PILLS: { label: string; category: string }[] = [
@@ -21,7 +22,7 @@ const pillLabel = (cat: string) => PILLS.find((p) => p.category === cat)?.label 
 
 type View = { kind: 'all' } | { kind: 'category'; category: string } | { kind: 'connected' };
 
-const SETUP_MSG = 'Connecting apps needs Composio. Add COMPOSIO_API_KEY to .env and restart the server.';
+const SETUP_MSG = 'Connecting apps needs a Composio key. Add it in Settings → Keys.';
 
 function AppRow({ app, onChanged, setupNeeded }: { app: Toolkit; onChanged: () => void; setupNeeded?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'waiting' | 'confirm'>('idle');
@@ -212,7 +213,8 @@ export function ConnectAppsModal() {
       <div className={`apps-modal__body${loading ? ' is-loading' : ''}`}>
         {setupNeeded && (
           <div className="apps-setup">
-            <strong>App connections aren’t set up yet.</strong> Browse what Crew connects to below. To connect accounts, add <code>COMPOSIO_API_KEY</code> to <code>.env</code> and restart the server.
+            <strong>App connections aren’t set up yet.</strong> Browse what Crew connects to below. To connect your accounts, add a free Composio key.{' '}
+            <button type="button" className="link-btn link-btn--small apps-setup__btn" onClick={() => { close(); useConfigUI.getState().openAppSettings('keys'); }}>Add key in Settings → Keys</button>
           </div>
         )}
         {body}

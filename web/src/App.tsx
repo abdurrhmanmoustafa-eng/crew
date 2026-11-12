@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { startEvents } from './lib/events';
 import { useStore } from './store';
 import { ChatView } from './components/ChatView';
@@ -13,6 +13,7 @@ import { SearchModal } from './components/modals/SearchModal';
 import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
 import { useConfigUI } from './configStore';
+import { KeySetup, keySetupDismissed } from './components/KeySetup';
 
 function Shell() {
   const detailsOpen = useStore((s) => s.detailsOpen);
@@ -21,6 +22,8 @@ function Shell() {
   const collapsed = useStore((s) => s.sidebarCollapsed);
   const hasBot = useStore((s) => !!s.selectedBotId);
   const view = useConfigUI((s) => s.view);
+  const needsKey = useStore((s) => s.features?.ai === false);
+  const [keySetupOpen, setKeySetupOpen] = useState(() => !keySetupDismissed());
 
   useEffect(() => {
     const st = useStore.getState();
@@ -65,6 +68,7 @@ function Shell() {
       {modal === 'apps' && <ConnectAppsModal />}
       {viewerOpen && <ComputerViewer />}
       <ConfigLayer />
+      {needsKey && keySetupOpen && <KeySetup onClose={() => setKeySetupOpen(false)} />}
     </div>
   );
 }

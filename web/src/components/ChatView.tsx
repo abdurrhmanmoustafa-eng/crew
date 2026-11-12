@@ -5,6 +5,7 @@ import { botVars } from '../lib/colors';
 import { displayName, sortedRows, useSelectedBot, useStore } from '../store';
 import { useConfigUI } from '../configStore';
 import { Composer } from './Composer';
+import { DemoKeyBanner } from './KeySetup';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { Transcript } from './Transcript';
@@ -34,6 +35,7 @@ export function ChatView() {
     <main className="chat" style={botVars(bot.avatarColor)}>
       <Transcript bot={bot} rows={rows} live={live} loaded={!!transcript?.loaded} />
       <VoiceCallBar />
+      <DemoKeyBanner />
       <Composer bot={bot} running={!!live?.isRunning} />
       <header className="chat__header">
         <span className="chat__pill-anchor">

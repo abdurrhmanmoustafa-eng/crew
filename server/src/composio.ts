@@ -15,7 +15,7 @@ async function rest<T = any>(path: string): Promise<T> {
 }
 
 export class AppsNotConfigured extends Error {
-  constructor() { super("Connecting apps needs Composio. Add COMPOSIO_API_KEY to .env and restart the server."); }
+  constructor() { super("Connecting apps needs a Composio key. Add it in Settings → Keys."); }
 }
 
 // ---------- catalog (user-independent, cached) ----------

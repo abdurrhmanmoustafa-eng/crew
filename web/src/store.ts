@@ -10,6 +10,8 @@ interface State {
   user: User | null;
   devLogin: boolean;
   google: boolean;
+  /** Which integrations have keys (from the server). */
+  features: Record<string, boolean> | null;
   authChecked: boolean;
 
   bots: Bot[];
@@ -49,6 +51,7 @@ export const useStore = create<State>((set, get) => ({
   user: null,
   devLogin: false,
   google: false,
+  features: null,
   authChecked: false,
   bots: [],
   live: {},
@@ -65,8 +68,8 @@ export const useStore = create<State>((set, get) => ({
 
   async checkAuth() {
     try {
-      const { user, devLogin, google } = await api.me();
-      set({ user, devLogin, google: !!google, authChecked: true });
+      const { user, devLogin, google, features } = await api.me();
+      set({ user, devLogin, google: !!google, features: features ?? null, authChecked: true });
     } catch {
       set({ user: null, authChecked: true });
     }

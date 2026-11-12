@@ -17,7 +17,7 @@ async function step(botId: string, name: string, label: string, kind: 'searching
 }
 
 async function stream(botId: string, text: string) {
-  const full = `${text}\n\n*Demo reply. Add ANTHROPIC_API_KEY to .env for real answers from Claude.*`;
+  const full = `${text}\n\n*Demo reply. Add your Claude key in Settings → Keys for real answers.*`;
   const words = full.match(/\S+\s*/g) ?? [full];
   let acc = '';
   let seq: number | null = null;

@@ -376,7 +376,7 @@ function describeArgs(args: any): string {
 }
 
 function describeError(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return "The Anthropic API key isn't valid. Check ANTHROPIC_API_KEY in .env.";
+  if (e instanceof Anthropic.AuthenticationError) return "Your Claude (Anthropic) key isn't valid. Paste a new one in Settings → Keys.";
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the AI provider. Try again shortly.';
   if (e instanceof Anthropic.APIError) return `AI provider error (${e.status}): ${e.message}`;
   return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;

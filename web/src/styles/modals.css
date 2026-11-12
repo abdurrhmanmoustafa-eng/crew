@@ -134,3 +134,25 @@
 .apps-setup { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); background: color-mix(in srgb, #F59312 9%, transparent); border: 0.5px solid color-mix(in srgb, #F59312 35%, transparent); }
 .apps-setup strong { color: var(--color-text-primary); font-weight: 600; }
 .apps-setup code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--color-bg-secondary, rgba(255,255,255,0.06)); }
+
+/* ---------- first-run key setup ---------- */
+.key-setup { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.key-setup__card { display: flex; flex-direction: column; align-items: stretch; width: 440px; max-width: 100%; padding: 32px 28px 22px; background: var(--color-bg-elevated); border: 0.5px solid var(--color-border-secondary); border-radius: 24px; box-shadow: var(--shadow-modal); animation: fade 160ms ease-out; }
+.key-setup__bots { display: flex; align-items: flex-end; justify-content: center; gap: 10px; margin-bottom: 18px; }
+.key-setup__title { margin: 0; text-align: center; font-size: 21px; font-weight: 600; line-height: 28px; letter-spacing: -0.2px; }
+.key-setup__sub { margin: 6px 0 16px; text-align: center; font-size: 14px; line-height: 20px; color: var(--color-text-secondary); }
+.key-setup__steps { margin: 0 0 14px; padding: 12px 14px 12px 32px; border-radius: 12px; background: var(--color-bg-tertiary); font-size: 13px; line-height: 21px; color: var(--color-text-secondary); }
+.key-setup__steps b { color: var(--color-text-primary); font-weight: 600; }
+.key-setup__steps a { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 2px; }
+.key-setup__input { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+.key-setup__hint { margin-top: 6px; font-size: 12px; color: #DA830E; }
+.key-setup__save { margin-top: 12px; width: 100%; }
+.key-setup__foot { display: flex; justify-content: space-between; margin-top: 14px; }
+.key-setup .card__error { margin-top: 8px; }
+
+/* ---------- demo-mode reminder above the composer ---------- */
+.demo-banner { display: flex; align-items: center; gap: 6px; align-self: center; margin: 0 auto 8px; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; color: var(--color-text-secondary); background: color-mix(in srgb, #F59312 10%, transparent); border: 0.5px solid color-mix(in srgb, #F59312 35%, transparent); cursor: pointer; }
+.demo-banner b { color: var(--color-text-primary); font-weight: 600; }
+.demo-banner:hover { background: color-mix(in srgb, #F59312 16%, transparent); }
+.demo-banner__dot { width: 7px; height: 7px; border-radius: 50%; background: #F59312; }
+.apps-setup__btn { margin-left: 2px; font-weight: 600; color: var(--color-text-primary); }
