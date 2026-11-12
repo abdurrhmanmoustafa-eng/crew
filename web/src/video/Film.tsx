@@ -231,25 +231,43 @@ const add = (len: number, draw: (t: number) => ReactNode) => {
 };
 
 // 1. Morning notification
-add(2.6, (t) => (
-  <Full bg="linear-gradient(160deg, #C9B8FF 0%, #A792F7 55%, #8F7BEF 100%)">
-    <Center>
-      <div style={{ ...rise(t, 0.05, 0.5, -40), display: 'flex', gap: 24, alignItems: 'center', background: 'rgba(255,255,255,.55)', backdropFilter: 'blur(20px)', borderRadius: 34, padding: '28px 34px', width: 760, boxShadow: '0 20px 60px rgba(40,20,90,.18)' }}>
-        <Av b={QUINN} size={78} />
-        <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 27, fontWeight: 600, color: '#24203A' }}>
-            <span>Quinn</span>
-            <span style={{ fontWeight: 400, color: '#4D4670' }}>7:00 AM</span>
-          </div>
-          <div style={{ fontSize: 27, color: '#2E2A45', lineHeight: 1.35, marginTop: 4 }}>
-            The Halo lamp launches in 10 days.
-            <br />I set up a launch plan and a room for the team.
+// A phone on the desk lights up; the notification drops in with a chime (see NOTIFY_AT).
+export const NOTIFY_AT = 0.7;
+add(3.4, (t) => {
+  const drop = back(prog(t, NOTIFY_AT, NOTIFY_AT + 0.55));
+  const lit = prog(t, NOTIFY_AT - 0.25, NOTIFY_AT);
+  const push = easeInOut(prog(t, 0, 3.4));
+  return (
+    <Full bg="radial-gradient(circle at 50% 40%, #EEE9FF 0%, #D9D0FA 60%, #C4B6F4 100%)">
+      <Center style={{ transform: `scale(${lerp(0.94, 1.12, push)}) translateY(${lerp(120, 170, push)}px)` }}>
+        {/* phone body */}
+        <div style={{ position: 'relative', width: 560, height: 1140, borderRadius: 86, background: '#16161A', padding: 18, boxSizing: 'border-box', boxShadow: '0 60px 120px rgba(50,30,110,.35), inset 0 0 0 3px #2C2C33' }}>
+          <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: 70, overflow: 'hidden', background: 'linear-gradient(165deg, #B9A6FF 0%, #8F59F9 55%, #5B33C9 100%)' }}>
+            <div style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0.55 * (1 - lit) }} />
+            <div style={{ position: 'absolute', top: 22, left: '50%', transform: 'translateX(-50%)', width: 150, height: 42, borderRadius: 30, background: '#000' }} />
+            <div style={{ position: 'absolute', top: 120, left: 0, right: 0, textAlign: 'center', color: '#fff', opacity: 0.55 + 0.45 * lit }}>
+              <div style={{ fontSize: 30, fontWeight: 500 }}>Thursday, November 12</div>
+              <div style={{ fontSize: 150, fontWeight: 600, letterSpacing: -4, lineHeight: 1.05 }}>7:00</div>
+            </div>
+            {/* notification */}
+            <div style={{ position: 'absolute', left: 22, right: 22, top: lerp(-200, 400, drop), opacity: clamp(drop * 2), display: 'flex', gap: 18, alignItems: 'center', background: 'rgba(255,255,255,.82)', borderRadius: 34, padding: '22px 22px', boxShadow: '0 20px 50px rgba(20,10,60,.3)' }}>
+              <div style={{ width: 70, height: 70, borderRadius: 18, background: '#141417', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                <Av b={QUINN} size={58} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 22, fontWeight: 600, color: '#1D1A2E' }}>
+                  <span>Quinn · Crew</span>
+                  <span style={{ fontWeight: 400, color: '#5A5470' }}>now</span>
+                </div>
+                <div style={{ fontSize: 22, color: '#2E2A45', lineHeight: 1.3, marginTop: 4 }}>The Halo lamp launches in 10 days. I set up a launch plan and a room for the team.</div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </Center>
-  </Full>
-));
+      </Center>
+    </Full>
+  );
+});
 
 // 2. Meet Crew
 add(4.2, (t) => {
@@ -372,8 +390,6 @@ add(2.2, (t) => <Title t={t} text="Digs in and reports back" />);
 
 // 9. Research starts in chat
 add(3.0, (t) => {
-  const cx = lerp(980, 820, easeInOut(prog(t, 1.4, 2.8)));
-  const cy = lerp(560, 880, easeInOut(prog(t, 1.4, 2.8)));
   return (
     <Full>
       <div style={{ position: 'absolute', left: 180, right: 180, top: 250, zoom: 1.45 }}>
@@ -384,24 +400,28 @@ add(3.0, (t) => {
       <div style={{ position: 'absolute', left: 180, right: 180, bottom: 70, zoom: 1.3 }}>
         <Composer b={NOVA} />
       </div>
-      <BotCursor b={NOVA} x={cx} y={cy} visible={prog(t, 1.2, 1.5)} />
     </Full>
   );
 });
 
 // 10. The chart, with Nova reading it
+const CH = { W: 1500, H: 520, ox: 210, oy: 330 };
+const warmLine = (u: number) => 0.3 + 0.55 * (1 - Math.pow(1 - u, 2));
+const HOVER_AT = 1.8; // when Nova's cursor lands on the line
+/** Nova's cursor on the chart (scene-local time). */
+const chartCursor = (t: number) => {
+  const hu = lerp(0.35, 0.72, easeInOut(prog(t, HOVER_AT, HOVER_AT + 1.6)));
+  return { x: CH.ox + hu * CH.W - 6, y: CH.oy + CH.H - warmLine(hu) * CH.H + 8 };
+};
 add(4.6, (t) => {
   const draw = easeInOut(prog(t, 0.1, 1.6));
-  const W = 1500;
-  const H = 520;
-  const ox = 210;
-  const oy = 330;
+  const { W, H, ox, oy } = CH;
   const pts = (f: (u: number) => number) =>
     Array.from({ length: 41 }, (_, i) => i / 40)
       .filter((u) => u <= draw)
       .map((u) => `${ox + u * W},${oy + H - f(u) * H}`)
       .join(' ');
-  const warm = (u: number) => 0.3 + 0.55 * (1 - Math.pow(1 - u, 2));
+  const warm = warmLine;
   const setup = (u: number) => 0.52 - 0.12 * u;
   const price = (u: number) => 0.36 - 0.1 * u;
   const hover = easeInOut(prog(t, 1.8, 3.4));
@@ -443,7 +463,7 @@ add(4.6, (t) => {
           ))}
         </div>
       )}
-      <BotCursor b={NOVA} x={hx - 6} y={hy + 8} visible={prog(t, 1.6, 1.9)} />
+      {t >= HOVER_AT && <BotCursor b={NOVA} x={hx - 6} y={hy + 8} />}
     </Full>
   );
 });
@@ -679,10 +699,10 @@ add(4.0, (t) => {
 });
 
 // 22. Ledger flags it
-add(3.6, (t) => (
+add(6.2, (t) => (
   <Full bg="#FFF1E8">
     <Center>
-      <VoiceBar b={LEDGER} t={t} talking={t > 0.3 && t < 3.0 ? 1 : 0.15}>
+      <VoiceBar b={LEDGER} t={t} talking={t > 0.3 && t < 5.9 ? 1 : 0.15}>
         <UserBubble text="Can you send the pitch deck to our retail partner?" color={palette('orange').action} style={{ marginTop: 26 }} />
         <BotBubble
           size={28}
@@ -813,14 +833,16 @@ add(4.4, (t) => {
 export const DURATION = scenes[scenes.length - 1].at + scenes[scenes.length - 1].len;
 /** Where the meeting scene sits, for swapping in the real recordings later. */
 export const MEETING_AT = scenes[6].at;
+/** Start time of every scene, in order (used for sound cues). */
+export const SCENE_STARTS = scenes.map((s) => s.at);
 
 // ---------- seamless motion ----------
 // Every scene change is a camera move: the outgoing scene keeps animating while it moves away and the
 // incoming scene starts animating as it moves in. Nothing ever freezes and jumps to a new frame.
 type Move = 'push-left' | 'push-up' | 'zoom-in' | 'zoom-out' | 'morph';
-const TR = 0.75; // seconds each transition takes
+export const TR = 0.75; // seconds each transition takes
 /** How each scene hands over to the next one (index i = from scene i to scene i + 1). */
-const MOVES: Move[] = [
+export const MOVES: Move[] = [
   'zoom-in', // notification -> Meet Crew
   'push-up', // Meet Crew -> voice bar
   'zoom-in', // voice bar -> kinetic words
@@ -862,6 +884,35 @@ function layer(node: ReactNode, transform: string, opacity = 1, blur = 0) {
   );
 }
 
+/** Nova's cursor as one continuous object from the chat down into the chart (screen space). */
+function novaGlide(g: number): ReactNode {
+  const chat = scenes[8];
+  const chart = scenes[9];
+  const a = chat.at + 1.2;
+  const end = chart.at + HOVER_AT;
+  if (g < a || g >= end) return null;
+  // Where the chart scene will draw its own cursor at the hand-off, including its camera drift.
+  const land = chartCursor(HOVER_AT);
+  const z = 1 + 0.035 * clamp(HOVER_AT / (chart.len + TR));
+  const C = { x: 960 + (land.x - 960) * z, y: 540 + (land.y - 540) * z };
+  const A = { x: 1000, y: 560 };
+  const B = { x: 880, y: 860 };
+  let x: number;
+  let y: number;
+  if (g < chart.at) {
+    const u = easeInOut(prog(g, a + 0.2, chart.at));
+    x = lerp(A.x, B.x, u);
+    y = lerp(A.y, B.y, u);
+  } else {
+    // Keep heading down while the chart rises, then curve onto the line.
+    const u = easeInOut(prog(g, chart.at, end));
+    const ctrl = { x: 840, y: 1010 };
+    x = (1 - u) * (1 - u) * B.x + 2 * (1 - u) * u * ctrl.x + u * u * C.x;
+    y = (1 - u) * (1 - u) * B.y + 2 * (1 - u) * u * ctrl.y + u * u * C.y;
+  }
+  return <BotCursor b={NOVA} x={x} y={y} visible={prog(g, a, a + 0.3)} />;
+}
+
 export function Film({ t }: { t: number }) {
   const i = Math.max(0, scenes.findIndex((x) => t >= x.at && t < x.at + x.len));
   const s = scenes[i] ?? scenes[scenes.length - 1];
@@ -870,7 +921,7 @@ export function Film({ t }: { t: number }) {
   const inside = (sc: Scene, lt: number) => layer(sc.draw(lt), drift(lt, sc.len + TR));
 
   // Not in a transition: just this scene, drifting.
-  if (!prev || local >= TR) return <div style={{ position: 'absolute', inset: 0, background: '#fff' }}>{inside(s, local)}</div>;
+  if (!prev || local >= TR) return <div style={{ position: 'absolute', inset: 0, background: '#fff' }}>{inside(s, local)}{novaGlide(t)}</div>;
 
   // Transition from the previous scene (which keeps playing past its end) into this one.
   const e = easeInOut(local / TR);
@@ -914,6 +965,7 @@ export function Film({ t }: { t: number }) {
           {b}
         </>
       )}
+      {novaGlide(t)}
     </div>
   );
 }
