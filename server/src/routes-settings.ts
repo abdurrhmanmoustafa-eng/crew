@@ -40,6 +40,30 @@ settingsApi.put('/settings/keys', async (c) => {
   return c.json({ saved: true, restarting: true });
 });
 
+/** Test each saved key against its service, so a rejected key isn't mistaken for a missing one. */
+settingsApi.get('/settings/keys/check', async (c) => {
+  if (!isLocal(c.req.header('host'))) return c.json({ error: 'Keys can only be managed on the computer running Crew.' }, 403);
+  const saved = readKeys();
+  const val = (k: KeyName) => process.env[k]?.trim() || saved[k] || '';
+  const probe = async (url: string, headers: Record<string, string>): Promise<'ok' | 'rejected' | 'unreachable'> => {
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+      if (r.ok) return 'ok';
+      return r.status === 400 || r.status === 401 || r.status === 403 ? 'rejected' : 'unreachable';
+    } catch {
+      return 'unreachable';
+    }
+  };
+  const checks: Partial<Record<KeyName, Promise<'ok' | 'rejected' | 'unreachable'>>> = {};
+  if (val('GEMINI_API_KEY')) checks.GEMINI_API_KEY = probe('https://generativelanguage.googleapis.com/v1beta/openai/models', { Authorization: `Bearer ${val('GEMINI_API_KEY')}` });
+  if (val('COMPOSIO_API_KEY')) checks.COMPOSIO_API_KEY = probe('https://backend.composio.dev/api/v3.1/toolkits?limit=1', { 'x-api-key': val('COMPOSIO_API_KEY') });
+  if (val('ANTHROPIC_API_KEY')) checks.ANTHROPIC_API_KEY = probe('https://api.anthropic.com/v1/models?limit=1', { 'x-api-key': val('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' });
+  if (val('XAI_API_KEY')) checks.XAI_API_KEY = probe('https://api.x.ai/v1/models', { Authorization: `Bearer ${val('XAI_API_KEY')}` });
+  const status: Partial<Record<KeyName, string>> = {};
+  for (const [k, p] of Object.entries(checks)) status[k as KeyName] = await p!;
+  return c.json({ status });
+});
+
 /** Restart so the new keys take effect: the desktop app relaunches the server; in development, tsx watch reloads. */
 function scheduleRestart() {
   setTimeout(() => {
