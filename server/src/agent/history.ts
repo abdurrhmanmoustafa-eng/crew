@@ -10,6 +10,15 @@ const toolUseIds = (m: any): string[] =>
 export const isToolResults = (m: any) =>
   m?.role === 'user' && Array.isArray(m.content) && m.content.some((c: any) => c?.type === 'tool_result');
 
+/** Drop Gemini-only fields (thought signatures on tool_use blocks) so a Claude call stays valid. */
+export function forClaude(history: any[]): any[] {
+  return history.map((m) =>
+    m?.role === 'assistant' && Array.isArray(m.content) && m.content.some((c: any) => c?._gemini_sig)
+      ? { ...m, content: m.content.map((c: any) => (c?._gemini_sig ? (({ _gemini_sig, ...rest }) => rest)(c) : c)) }
+      : m,
+  );
+}
+
 export function repairHistory(input: any[]): any[] {
   const items = [...input];
   const out: any[] = [];

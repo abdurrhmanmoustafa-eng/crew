@@ -23,13 +23,27 @@ export class AppsNotConfigured extends Error {
 type CatalogItem = Omit<Toolkit, 'connected'>;
 let catalogCache: { at: number; items: CatalogItem[] } | null = null;
 
+/** Why app connections aren't working right now: the key was rejected, or Composio couldn't be reached. */
+export let appsKeyProblem: null | 'invalid' | 'unreachable' = null;
+
 export async function catalog(): Promise<CatalogItem[]> {
   if (!features.apps) return builtinCatalog();
   if (catalogCache && Date.now() - catalogCache.at < 3600_000) return catalogCache.items;
   const items: CatalogItem[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 3; page++) {
-    const r = await rest<any>(`/toolkits?sort_by=usage&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    let r: any;
+    try {
+      r = await rest<any>(`/toolkits?sort_by=usage&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      appsKeyProblem = null;
+    } catch (e) {
+      // Never break the Connect Apps screen: show the built-in list and say what's wrong.
+      const msg = String((e as Error)?.message ?? e);
+      appsKeyProblem = /\b40[13]\b|invalid api key/i.test(msg) ? 'invalid' : 'unreachable';
+      console.error('[composio] catalog unavailable:', msg.slice(0, 200));
+      if (items.length) break;
+      return builtinCatalog();
+    }
     for (const t of r.items ?? []) {
       items.push({
         slug: t.slug,

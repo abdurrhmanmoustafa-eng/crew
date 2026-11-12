@@ -213,8 +213,14 @@ export function ConnectAppsModal() {
       <div className={`apps-modal__body${loading ? ' is-loading' : ''}`}>
         {setupNeeded && (
           <div className="apps-setup">
-            <strong>App connections aren’t set up yet.</strong> Browse what Crew connects to below. To connect your accounts, add a free Composio key.{' '}
-            <button type="button" className="link-btn link-btn--small apps-setup__btn" onClick={() => { close(); useConfigUI.getState().openAppSettings('keys'); }}>Add key in Settings → Keys</button>
+            {data?.keyProblem === 'invalid' ? (
+              <><strong>Composio didn’t accept your app-connection key.</strong> Copy a fresh API key from platform.composio.dev (Settings → API Keys) and paste it again.{' '}</>
+            ) : data?.keyProblem === 'unreachable' ? (
+              <><strong>Couldn’t reach Composio right now.</strong> Check your internet connection and try again in a moment.{' '}</>
+            ) : (
+              <><strong>App connections aren’t set up yet.</strong> Browse what Crew connects to below. To connect your accounts, add a free Composio key.{' '}</>
+            )}
+            <button type="button" className="link-btn link-btn--small apps-setup__btn" onClick={() => { close(); useConfigUI.getState().openAppSettings('keys'); }}>{data?.keyProblem === 'invalid' ? 'Update key in Settings → Keys' : 'Add key in Settings → Keys'}</button>
           </div>
         )}
         {body}

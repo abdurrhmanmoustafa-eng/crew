@@ -58,6 +58,16 @@ export function geminiTier(text: string): Tier {
 
 type ChatMsg = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
+/** Field on a stored tool_use block holding Gemini's thought signature (stripped before any Claude call). */
+export const SIG = '_gemini_sig';
+const SKIP_SIG = 'skip_thought_signature_validator';
+
+/** Find a thought signature wherever Google's OpenAI-compatible layer put it on a tool call delta. */
+function sigOf(x: any): string | undefined {
+  const s = x?.extra_content?.google?.thought_signature ?? x?.function?.extra_content?.google?.thought_signature ?? x?.thought_signature;
+  return typeof s === 'string' && s ? s : undefined;
+}
+
 function blockText(b: any): string {
   if (b?.type === 'text') return String(b.text ?? '');
   if (b?.type === 'document') {
@@ -84,9 +94,19 @@ export function toChatMessages(system: string, history: any[]): ChatMsg[] {
     const blocks: any[] = Array.isArray(m.content) ? m.content : [];
     if (m.role === 'assistant') {
       const text = blocks.map(blockText).filter(Boolean).join('');
-      const calls = blocks
-        .filter((b) => b?.type === 'tool_use')
-        .map((b) => ({ id: b.id, type: 'function' as const, function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
+      const uses = blocks.filter((b) => b?.type === 'tool_use');
+      // Gemini's thinking models sign their function calls and require the signature back
+      // (on the first call of each step). Older history without one gets Google's documented bypass value.
+      const anySig = uses.some((b) => b[SIG]);
+      const calls = uses.map((b, i) => {
+        const sig = b[SIG] ?? (i === 0 && !anySig ? SKIP_SIG : undefined);
+        return {
+          id: b.id,
+          type: 'function' as const,
+          function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) },
+          ...(sig ? { extra_content: { google: { thought_signature: sig } } } : {}),
+        };
+      });
       if (!text && !calls.length) continue;
       out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) } as ChatMsg);
       continue;
@@ -174,7 +194,7 @@ export async function geminiTurn(opts: {
   let text = '';
   let finish: string | null = null;
   let usage = { input_tokens: 0, output_tokens: 0 };
-  const calls = new Map<number, { id: string; name: string; args: string }>();
+  const calls = new Map<number, { id: string; name: string; args: string; sig?: string }>();
   for await (const chunk of stream) {
     if (chunk.usage) usage = { input_tokens: chunk.usage.prompt_tokens ?? 0, output_tokens: chunk.usage.completion_tokens ?? 0 };
     const choice = chunk.choices?.[0];
@@ -191,6 +211,8 @@ export async function geminiTurn(opts: {
       if (tc.id) cur.id = tc.id;
       if (tc.function?.name) cur.name += tc.function.name;
       if (tc.function?.arguments) cur.args += tc.function.arguments;
+      const sig = sigOf(tc);
+      if (sig) cur.sig = sig;
       calls.set(i, cur);
     }
   }
@@ -204,7 +226,7 @@ export async function geminiTurn(opts: {
     } catch {
       input = {};
     }
-    content.push({ type: 'tool_use', id: c.id || `call_${Math.random().toString(36).slice(2, 10)}`, name: c.name, input });
+    content.push({ type: 'tool_use', id: c.id || `call_${Math.random().toString(36).slice(2, 10)}`, name: c.name, input, ...(c.sig ? { [SIG]: c.sig } : {}) });
   }
   const stop_reason =
     calls.size > 0 ? 'tool_use' : finish === 'length' ? 'max_tokens' : finish === 'content_filter' ? 'refusal' : 'end_turn';

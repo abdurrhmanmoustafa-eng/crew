@@ -6,7 +6,7 @@ import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setL
 import type { MessageBody, ToolCallBody } from '../types.js';
 import { composioTools, toolkitInfo } from '../composio.js';
 import { systemPrompt } from './prompt.js';
-import { repairHistory } from './history.js';
+import { repairHistory, forClaude } from './history.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
 import { MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type Tier } from './claude.js';
@@ -293,7 +293,7 @@ async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Ant
   const model = MODELS[tier];
   // Runs inside the bot's serial queue, so compaction can't race a turn.
   const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
-  const messages = pruneImages(repairHistory(history));
+  const messages = pruneImages(forClaude(repairHistory(history)));
   const effort = tier === 'simple' ? 'low' : (['low', 'medium', 'high', 'xhigh'].includes(bot.effort) ? bot.effort : 'medium');
 
   const params: any = {
@@ -395,18 +395,29 @@ async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: Abo
     lastFlush = Date.now();
   };
 
-  const r = await geminiTurn({
-    tier,
-    system: await systemPrompt(userId, botId),
-    history: messages,
-    tools: rawTools,
-    signal,
-    onText: (delta) => {
-      if (!text) setLive(botId, { activity: { kind: 'working', since: now() } });
-      text += delta;
-      if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
-    },
-  });
+  const system = await systemPrompt(userId, botId);
+  const run = (t: Tier) =>
+    geminiTurn({
+      tier: t,
+      system,
+      history: messages,
+      tools: rawTools,
+      signal,
+      onText: (delta) => {
+        if (!text) setLive(botId, { activity: { kind: 'working', since: now() } });
+        text += delta;
+        if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
+      },
+    });
+  let r: Awaited<ReturnType<typeof geminiTurn>>;
+  try {
+    r = await run(tier);
+  } catch (e) {
+    // Google's models are sometimes overloaded (503). If nothing streamed yet, try the other model once.
+    if (!(e instanceof OpenAI.APIError && (e.status === 503 || e.status === 500)) || text || signal.aborted) throw e;
+    console.warn(`[gemini] ${e.status} on ${tier} model, retrying with the other one`);
+    r = await run(tier === 'complex' ? 'simple' : 'complex');
+  }
 
   if (text) {
     flush(false);
@@ -434,6 +445,7 @@ function describeError(e: unknown): string {
     if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return "Your Gemini key isn't valid. Paste a new one in Settings → Keys.";
     if (e.status === 400) return `Gemini couldn't handle that request (400): ${e.message.slice(0, 200)}`;
     if (e.status === 429) return 'Gemini rate limit reached (the free tier allows a limited number of requests per minute and day). Try again in a minute.';
+    if (e.status === 503 || e.status === 500) return "Google's Gemini servers are overloaded right now (this is on Google's side). Try again in a minute.";
     return `Gemini error (${e.status}): ${e.message}`;
   }
   return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;
