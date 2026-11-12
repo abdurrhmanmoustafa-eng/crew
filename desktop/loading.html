@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Crew</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: #121212; color: #f4f4f5; font-family: 'Segoe UI', system-ui, sans-serif; }
+      body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+      svg { animation: bob 1.4s ease-in-out infinite; }
+      .eyes { animation: scan 1.4s ease-in-out infinite; }
+      p { margin: 0; font-size: 14px; color: #a1a1aa; }
+      @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      @keyframes scan { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 64 64" width="88" height="88" aria-hidden="true">
+      <line x1="32" y1="17" x2="32" y2="7" stroke="#8F59F9" stroke-width="3" stroke-linecap="round" />
+      <circle cx="32" cy="6" r="3.6" fill="#8F59F9" />
+      <rect x="8" y="16" width="48" height="44" rx="16" fill="#8F59F9" />
+      <rect x="16" y="31" width="32" height="18" rx="9" fill="#0E0E12" opacity="0.9" />
+      <g class="eyes" fill="#F4FFFB">
+        <rect x="23.5" y="35" width="5" height="10" rx="2.5" />
+        <rect x="35.5" y="35" width="5" height="10" rx="2.5" />
+      </g>
+    </svg>
+    <p>Starting Crew…</p>
+  </body>
+</html>

@@ -1,0 +1,396 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { db, now } from '../db.js';
+import { newId } from '../lib/ids.js';
+import { hub } from '../lib/hub.js';
+import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
+import type { MessageBody, ToolCallBody } from '../types.js';
+import { composioTools, toolkitInfo } from '../composio.js';
+import { systemPrompt } from './prompt.js';
+import { repairHistory } from './history.js';
+import { maybeCompact, noteUsage } from './memory.js';
+import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
+import { MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type Tier } from './claude.js';
+import { runDemoTurn } from './demo.js';
+import { features } from '../env.js';
+
+// Bot runtime on Claude (Haiku for quick work, Sonnet for harder work).
+// Queue, approvals and rows design from grokbot-clone (MIT, © 2026 Nick Vasilescu).
+
+export type Trigger =
+  | { type: 'user'; text: string }
+  | { type: 'routine'; routineId: string; name: string; prompt: string }
+  | { type: 'bot'; fromBotId: string; fromName: string; text: string; depth: number }
+  | { type: 'system'; text: string }
+  | { type: 'resume' };
+
+interface PendingState {
+  /** tool_use blocks still to process, in order. */
+  calls: { id: string; name: string; input: any; rowSeq: number }[];
+  /** tool_result blocks already produced for this batch. */
+  results: any[];
+  approvalId: string;
+  depth: number;
+  tier: Tier;
+  endTurn?: boolean;
+}
+
+const MAX_STEPS = 60;
+/** Tools that need the Orgo computer; hidden when it isn't configured. */
+const COMPUTER_TOOLS = /^(computer_|open_browser$|shell$|save_file$)/;
+const KEEP_IMAGES = 3;
+
+// ---------- per-bot serial queue ----------
+
+const queues = new Map<string, Promise<void>>();
+const aborts = new Map<string, AbortController>();
+
+export function enqueue(botId: string, trigger: Trigger) {
+  const prev = queues.get(botId) ?? Promise.resolve();
+  const next = prev.then(() => runTurn(botId, trigger)).catch((e) => console.error('[agent] turn failed', botId, e));
+  queues.set(botId, next);
+  next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
+}
+
+export function interrupt(botId: string) {
+  aborts.get(botId)?.abort();
+}
+
+/** Run a job in the bot's serial queue, after any running turn (e.g. a manual compaction). */
+export function runInBotQueue<T>(botId: string, job: () => Promise<T>): Promise<T> {
+  const prev = queues.get(botId) ?? Promise.resolve();
+  const result = prev.then(job);
+  const next = result.then(() => {}, () => {});
+  queues.set(botId, next);
+  next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
+  return result;
+}
+
+export const isBotBusy = (botId: string) => queues.has(botId);
+
+function enqueueBotMessage(fromBotId: string, toBotId: string, text: string, depth: number) {
+  const from = getBotRow(fromBotId);
+  appendRow(toBotId, 'message', { type: 'message', role: 'user', text, from: { kind: 'bot', id: fromBotId, name: from.name } });
+  enqueue(toBotId, { type: 'bot', fromBotId, fromName: from.name, text, depth });
+}
+
+// ---------- history helpers ----------
+
+/** Keep only the most recent images inline; older ones become a short caption. */
+function pruneImages(items: any[]): any[] {
+  let seen = 0;
+  const out = [...items];
+  const hasImg = (blocks: any[]) =>
+    blocks.some((c) => c?.type === 'image' || (c?.type === 'tool_result' && Array.isArray(c.content) && c.content.some((x: any) => x?.type === 'image')));
+  const strip = (c: any): any =>
+    c?.type === 'image' ? { type: 'text', text: '[older screenshot omitted]' } : c?.type === 'tool_result' && Array.isArray(c.content) ? { ...c, content: c.content.map(strip) } : c;
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i];
+    if (!Array.isArray(m?.content) || !hasImg(m.content)) continue;
+    if (++seen > KEEP_IMAGES) out[i] = { ...m, content: m.content.map(strip) };
+  }
+  return out;
+}
+
+function triggerItem(t: Trigger): any | null {
+  switch (t.type) {
+    case 'user': return { role: 'user', content: t.text };
+    case 'routine': return { role: 'user', content: `[Routine "${t.name}" is running now. Do this:]\n${t.prompt}` };
+    case 'bot': return { role: 'user', content: `[Message from ${t.fromName}, another Bot on the team. Reply to them with send_to_bot if they asked you something.]\n${t.text}` };
+    case 'system': return { role: 'user', content: `[System notice] ${t.text}` };
+    case 'resume': return null;
+  }
+}
+
+// ---------- the turn ----------
+
+async function runTurn(botId: string, trigger: Trigger) {
+  const bot = getBotRow(botId);
+  if (!bot) return;
+  const client = claude();
+  if (!client) return runDemoTurn(botId, trigger);
+
+  const userId: string = bot.user_id;
+  const ctrl = new AbortController();
+  aborts.set(botId, ctrl);
+  let depth = trigger.type === 'bot' ? trigger.depth : 0;
+  const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth };
+  setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now() });
+
+  try {
+    // A new message supersedes a pending approval: close that batch first.
+    const pendingRow = db.prepare('SELECT state FROM pending_turns WHERE bot_id=?').get(botId) as any;
+    if (pendingRow && trigger.type !== 'resume') finishPending(botId, JSON.parse(pendingRow.state) as PendingState);
+
+    let tier: Tier = 'complex';
+    if (trigger.type === 'resume') {
+      if (!pendingRow) return;
+      const st = JSON.parse(pendingRow.state) as PendingState;
+      depth = st.depth;
+      tier = st.tier ?? 'complex';
+      const paused = await processCalls(ctx, st);
+      if (paused || st.endTurn) return;
+    } else {
+      if (trigger.type === 'user') tier = (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier;
+      const item = triggerItem(trigger);
+      if (item) appendHistory(botId, [item]);
+    }
+
+    const tools: Anthropic.Beta.BetaToolUnion[] = [
+      ...toClaudeTools(functionSchemas().filter((t) => features.computer || features.local || !COMPUTER_TOOLS.test(t.name))),
+      ...toClaudeTools(await composioTools(userId)),
+      ...(tier === 'complex'
+        ? ([
+            { type: 'web_search_20260209', name: 'web_search', max_uses: 5 },
+            { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 },
+          ] as Anthropic.Beta.BetaToolUnion[])
+        : []),
+    ];
+
+    for (let step = 0; step < MAX_STEPS; step++) {
+      if (ctrl.signal.aborted) throw new Error('interrupted');
+      const message = await callModel(client, ctx, tier, tools, ctrl.signal);
+      appendHistory(botId, [{ role: 'assistant', content: message.content }]);
+
+      if (message.stop_reason === 'pause_turn') continue; // a server tool is still working
+      if (message.stop_reason === 'refusal') {
+        appendRow(botId, 'notice', { type: 'notice', text: 'The model declined this request.', tone: 'warn' });
+        break;
+      }
+      if (message.stop_reason === 'max_tokens') {
+        appendRow(botId, 'notice', { type: 'notice', text: 'The reply hit the length limit and was cut off.', tone: 'warn' });
+        break;
+      }
+      const calls = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
+      if (message.stop_reason !== 'tool_use' || !calls.length) break;
+
+      const st: PendingState = {
+        calls: calls.map((c) => {
+          const act = activityFor(c.name);
+          const row = appendRow(botId, 'tool-call', { type: 'tool-call', callId: c.id, name: c.name, label: act.label, status: 'running', args: c.input } satisfies ToolCallBody);
+          return { id: c.id, name: c.name, input: c.input ?? {}, rowSeq: row.seq };
+        }),
+        results: [],
+        approvalId: '',
+        depth,
+        tier,
+      };
+      const paused = await processCalls(ctx, st);
+      if (paused || st.endTurn) break;
+    }
+  } catch (e: any) {
+    const aborted = ctrl.signal.aborted;
+    appendRow(botId, 'notice', { type: 'notice', text: aborted ? 'Stopped.' : describeError(e), tone: aborted ? 'info' : 'error' });
+    if (!aborted) console.error('[agent]', e);
+  } finally {
+    aborts.delete(botId);
+    const stillPending = db.prepare('SELECT 1 FROM pending_turns WHERE bot_id=?').get(botId);
+    if (!stillPending) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
+    emitBot(botId);
+  }
+}
+
+/** Run tool calls in order. Returns true if the turn paused for approval. */
+async function processCalls(ctx: ToolCtx, st: PendingState): Promise<boolean> {
+  const { botId, userId } = ctx;
+  while (st.calls.length) {
+    const c = st.calls[0];
+    const args = c.input ?? {};
+    const row = getRow(botId, c.rowSeq);
+    const body = (row?.body ?? {}) as ToolCallBody;
+
+    const ap = st.approvalId ? (db.prepare('SELECT * FROM approvals WHERE id=?').get(st.approvalId) as any) : null;
+    let decision = policyFor(userId, c.name, args).decision;
+    if (ap && ap.call_id === c.id) {
+      if (ap.status === 'pending') return true;
+      decision = ap.status === 'denied' ? 'block' : 'allow';
+      st.approvalId = '';
+    } else if (decision === 'ask') {
+      const pol = policyFor(userId, c.name, args);
+      const approvalId = newId('apr');
+      const tk = pol.toolkit ? await toolkitInfo(pol.toolkit) : undefined;
+      const card = appendRow(botId, 'card', {
+        type: 'card', card: 'approval', approvalId, title: `Allow ${getBotRow(botId).name} to ${pol.title.split(': ')[1] ?? pol.title}?`,
+        detail: describeArgs(args), tool: pol.key, toolkit: pol.toolkit, toolkitName: tk?.name, logo: tk?.logo, args, status: 'pending',
+      });
+      db.prepare('INSERT INTO approvals(id,bot_id,row_seq,call_id,tool,status,created_at) VALUES (?,?,?,?,?,?,?)').run(approvalId, botId, card.seq, c.id, pol.key, 'pending', now());
+      updateRow(botId, c.rowSeq, { ...body, status: 'awaiting-approval' });
+      st.approvalId = approvalId;
+      db.prepare('INSERT OR REPLACE INTO pending_turns(bot_id,state) VALUES (?,?)').run(botId, JSON.stringify(st));
+      setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: humanizeSlug(pol.key), since: now() } });
+      hub.emit(userId, { type: 'tasks', botId });
+      return true;
+    }
+
+    let res: ToolResult;
+    if (decision === 'block') {
+      res = { output: 'The user declined this action. Do not retry it. Find another way, or tell the user what you could not do.', summary: 'Not allowed' };
+      updateRow(botId, c.rowSeq, { ...body, status: 'denied', summary: 'Not allowed' });
+    } else {
+      const act = activityFor(c.name);
+      const pol = policyFor(userId, c.name, args);
+      const detail = c.name === 'send_to_bot' ? String(args.bot_name ?? '') : !toolMap.has(c.name) && pol.toolkit ? (await toolkitInfo(pol.toolkit))?.name ?? pol.toolkit : undefined;
+      setLive(botId, { isRunning: true, activity: { kind: c.name === 'send_to_bot' ? 'messaging_named' : act.kind, detail, since: now() }, awaiting: null });
+      try {
+        const impl = toolMap.get(c.name);
+        res = impl ? await impl.impl(args, { ...ctx, depth: st.depth }) : await runComposioTool(ctx, c.name, args);
+        updateRow(botId, c.rowSeq, { ...body, status: 'done', summary: res.summary });
+      } catch (e: any) {
+        res = { output: `Tool error: ${e?.message ?? e}` };
+        updateRow(botId, c.rowSeq, { ...body, status: 'error', summary: String(e?.message ?? e).slice(0, 200) });
+      }
+    }
+    st.results.push({
+      type: 'tool_result',
+      tool_use_id: c.id,
+      content: toToolResultContent(res.output),
+      ...(decision === 'block' || String(typeof res.output === 'string' ? res.output : '').startsWith('Tool error') ? { is_error: true } : {}),
+    });
+    if (res.endTurn) st.endTurn = true;
+    st.calls.shift();
+  }
+  appendHistory(botId, [{ role: 'user', content: st.results }]);
+  db.prepare('DELETE FROM pending_turns WHERE bot_id=?').run(botId);
+  setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null });
+  return false;
+}
+
+/** When a new message arrives while an approval is pending, close the batch with skips. */
+function finishPending(botId: string, st: PendingState) {
+  if (st.approvalId) {
+    const ap = db.prepare('SELECT * FROM approvals WHERE id=?').get(st.approvalId) as any;
+    if (ap?.status === 'pending') {
+      db.prepare("UPDATE approvals SET status='expired', resolved_at=? WHERE id=?").run(now(), ap.id);
+      const card = getRow(botId, ap.row_seq);
+      if (card && card.body.type === 'card' && card.body.card === 'approval') updateRow(botId, ap.row_seq, { ...card.body, status: 'expired' });
+    }
+  }
+  for (const c of st.calls) {
+    st.results.push({ type: 'tool_result', tool_use_id: c.id, is_error: true, content: 'Skipped: the user sent a new message before approving this. Do not retry unless they ask.' });
+    const row = getRow(botId, c.rowSeq);
+    if (row) updateRow(botId, c.rowSeq, { ...(row.body as ToolCallBody), status: 'denied', summary: 'Skipped' });
+  }
+  appendHistory(botId, [{ role: 'user', content: st.results }]);
+  db.prepare('DELETE FROM pending_turns WHERE bot_id=?').run(botId);
+}
+
+// ---------- model call with streaming into a message row ----------
+
+async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Anthropic.Beta.BetaToolUnion[], signal: AbortSignal): Promise<Anthropic.Beta.BetaMessage> {
+  const { botId, userId } = ctx;
+  const bot = getBotRow(botId);
+  const model = MODELS[tier];
+  // Runs inside the bot's serial queue, so compaction can't race a turn.
+  const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
+  const messages = pruneImages(repairHistory(history));
+  const effort = tier === 'simple' ? 'low' : (['low', 'medium', 'high', 'xhigh'].includes(bot.effort) ? bot.effort : 'medium');
+
+  const params: any = {
+    model,
+    max_tokens: 32000,
+    output_config: { effort },
+    cache_control: { type: 'ephemeral' },
+    system: await systemPrompt(userId, botId),
+    tools,
+    messages,
+  };
+  if (tier === 'complex') {
+    params.betas = ['server-side-fallback-2026-07-01'];
+    params.fallbacks = 'default';
+  }
+
+  let msgSeq: number | null = null;
+  let text = '';
+  let lastFlush = 0;
+  const serverRows = new Map<string, number>();
+  const flush = (streaming: boolean) => {
+    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
+    if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
+    else updateRow(botId, msgSeq, b);
+    lastFlush = Date.now();
+  };
+
+  const consume = async (stream: ReturnType<typeof client.beta.messages.stream>) => {
+  for await (const ev of stream) {
+    if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
+      text += ev.delta.text;
+      if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
+    } else if (ev.type === 'content_block_start') {
+      const b = ev.content_block as any;
+      if (b.type === 'server_tool_use') {
+        const kind = b.name === 'web_fetch' ? 'reading_web' : 'searching_web';
+        setLive(botId, { activity: { kind, since: now() } });
+        const row = appendRow(botId, 'tool-call', { type: 'tool-call', callId: b.id, name: b.name, label: b.name === 'web_fetch' ? 'Reading a page' : 'Searching the web', status: 'running' });
+        serverRows.set(b.id, row.seq);
+      } else if (typeof b.type === 'string' && b.type.endsWith('_tool_result') && serverRows.has(b.tool_use_id)) {
+        const seq = serverRows.get(b.tool_use_id)!;
+        const row = getRow(botId, seq);
+        if (row) updateRow(botId, seq, { ...(row.body as ToolCallBody), status: 'done' });
+      } else if (b.type === 'text') {
+        setLive(botId, { activity: { kind: 'working', since: now() } });
+      }
+    }
+  }
+
+  return stream.finalMessage();
+  };
+
+  let message: Anthropic.Beta.BetaMessage;
+  try {
+    message = await consume(client.beta.messages.stream(params, { signal }));
+  } catch (e: any) {
+    // If an app tool's schema is rejected before any output, retry with only our own tools.
+    if (e instanceof Anthropic.BadRequestError && !text && tools.length > functionSchemas().length + 2) {
+      console.warn('[agent] 400 with app tools, retrying without:', e.message);
+      params.tools = tools.filter((t: any) => toolMap.has(t.name) || String(t.type ?? '').startsWith('web_'));
+      message = await consume(client.beta.messages.stream(params, { signal }));
+    } else throw e;
+  }
+  if (text) {
+    const citations = message.content
+      .flatMap((c: any) => (c.type === 'text' ? c.citations ?? [] : []))
+      .filter((c: any) => c.url)
+      .map((c: any) => ({ url: c.url, title: c.title }));
+    const uniq = [...new Map(citations.map((c: any) => [c.url, c])).values()] as { url: string; title?: string }[];
+    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming: false, citations: uniq.length ? uniq : undefined };
+    if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
+    else updateRow(botId, msgSeq, b);
+    db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
+  }
+  for (const seq of serverRows.values()) {
+    const row = getRow(botId, seq);
+    if (row && (row.body as ToolCallBody).status === 'running') updateRow(botId, seq, { ...(row.body as ToolCallBody), status: 'done' });
+  }
+  recordUsage(userId, botId, message.model, message.usage);
+  const u = message.usage;
+  noteUsage(botId, u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), history.length);
+  return message;
+}
+
+// ---------- misc ----------
+
+function describeArgs(args: any): string {
+  if (!args || typeof args !== 'object') return '';
+  const inner = Array.isArray(args.tools) ? args.tools.map((t: any) => t.arguments ?? t.args ?? t) : [args];
+  const flat = inner.map((a: any) => Object.entries(a ?? {}).filter(([, v]) => typeof v !== 'object' || v === null).slice(0, 6).map(([k, v]) => `${k}: ${String(v).slice(0, 160)}`).join('\n'));
+  return flat.join('\n\n').slice(0, 1200);
+}
+
+function describeError(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return "The Anthropic API key isn't valid. Check ANTHROPIC_API_KEY in .env.";
+  if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the AI provider. Try again shortly.';
+  if (e instanceof Anthropic.APIError) return `AI provider error (${e.status}): ${e.message}`;
+  return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;
+}
+
+/** Resolve an approval card from the UI. */
+export function resolveApproval(userId: string, approvalId: string, decision: 'allow' | 'always' | 'deny') {
+  const ap = db.prepare('SELECT a.*, b.user_id FROM approvals a JOIN bots b ON b.id=a.bot_id WHERE a.id=?').get(approvalId) as any;
+  if (!ap || ap.user_id !== userId) throw new Error('not found');
+  if (ap.status !== 'pending') return;
+  const status = decision === 'deny' ? 'denied' : decision === 'always' ? 'always' : 'allowed';
+  db.prepare('UPDATE approvals SET status=?, resolved_at=? WHERE id=?').run(status, now(), approvalId);
+  if (decision === 'always') db.prepare("INSERT OR REPLACE INTO policies(user_id,tool,mode) VALUES (?,?,'always_allow')").run(userId, ap.tool);
+  const card = getRow(ap.bot_id, ap.row_seq);
+  if (card && card.body.type === 'card' && card.body.card === 'approval') updateRow(ap.bot_id, ap.row_seq, { ...card.body, status });
+  enqueue(ap.bot_id, { type: 'resume' });
+}

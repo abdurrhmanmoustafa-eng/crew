@@ -1,0 +1,101 @@
+{
+  "name": "crew-desktop",
+  "productName": "Crew",
+  "version": "0.1.0",
+  "description": "Crew: AI teammates you hand real work to.",
+  "author": "Crew",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "start": "electron .",
+    "dist": "node scripts/bundle.mjs && electron-builder --win nsis --publish never",
+    "dist:mac": "node scripts/bundle.mjs && electron-builder --mac dmg zip --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "playwright-core": "^1.65.0"
+  },
+  "devDependencies": {
+    "electron": "^44.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.crew.desktop",
+    "productName": "Crew",
+    "copyright": "Copyright © 2026 Crew",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "loading.html",
+      "build/icon.png",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Crew-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Crew",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abdurrhmanmoustafa-eng",
+        "repo": "crew-releases",
+        "releaseType": "release"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Crew-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Crew ${version}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abdurrhmanmoustafa-eng/crew.git"
+  }
+}
