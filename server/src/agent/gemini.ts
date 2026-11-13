@@ -304,6 +304,66 @@ export async function geminiTranscribeAudio(data: string, mime: string, language
   };
 }
 
+// ---------- natural voices (text to speech) ----------
+
+/** Gemini's built-in voices that sound good for a friendly teammate. Bots are spread across them. */
+export const GEMINI_VOICES = ['Kore', 'Puck', 'Aoede', 'Charon', 'Leda', 'Fenrir', 'Zephyr', 'Orus', 'Achird', 'Sulafat', 'Despina', 'Algieba'] as const;
+
+let ttsModel: Promise<string> | null = null;
+/** The fastest available speech model (newest "flash-lite-tts", then "flash-tts"). GEMINI_TTS_MODEL overrides. */
+function pickTtsModel(): Promise<string> {
+  return (ttsModel ??= (async () => {
+    if (process.env.GEMINI_TTS_MODEL) return process.env.GEMINI_TTS_MODEL;
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300', { headers: { 'x-goog-api-key': env.geminiKey }, signal: AbortSignal.timeout(10_000) });
+      const ids: string[] = ((await r.json())?.models ?? []).map((m: any) => String(m.name).replace(/^models\//, '')).filter((id: string) => /tts/.test(id));
+      const version = (id: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(id)?.[1] ?? 0);
+      const best = (re: RegExp) => ids.filter((id) => re.test(id) && !/pro/.test(id)).sort((a, b) => version(b) - version(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)))[0];
+      return best(/flash-lite-tts/) ?? best(/flash.*tts/) ?? 'gemini-2.5-flash-preview-tts';
+    } catch {
+      return 'gemini-2.5-flash-preview-tts';
+    }
+  })());
+}
+
+/** Speak text in a natural voice. Returns WAV audio. */
+export async function geminiSpeak(text: string, voice: string): Promise<{ wav: Buffer; model: string; usage: { input_tokens: number; output_tokens: number } }> {
+  const model = await pickTtsModel();
+  const voiceName = (GEMINI_VOICES as readonly string[]).includes(voice) ? voice : 'Kore';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.geminiKey },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: `Say this in a warm, natural, conversational way, like a helpful teammate on a phone call: ${text}` }] }],
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message ?? `Gemini ${r.status}`), { status: r.status });
+  const part = j?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data);
+  if (!part) throw new Error('No audio came back');
+  let audio = Buffer.from(part.inlineData.data, 'base64');
+  // Raw 16-bit PCM (audio/L16) needs a WAV header; WAV passes through.
+  if (audio.subarray(0, 4).toString('latin1') !== 'RIFF') {
+    const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType ?? '')?.[1] ?? 24000);
+    const h = Buffer.alloc(44);
+    h.write('RIFF', 0); h.writeUInt32LE(36 + audio.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+    h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28);
+    h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(audio.length, 40);
+    audio = Buffer.concat([h, audio]);
+  }
+  return { wav: audio, model, usage: { input_tokens: j?.usageMetadata?.promptTokenCount ?? 0, output_tokens: j?.usageMetadata?.candidatesTokenCount ?? 0 } };
+}
+
+/** Each Bot's natural voice: its saved choice if it's a Gemini voice, otherwise one picked from its id. */
+export function voiceForBot(botId: string, saved?: string | null): string {
+  if (saved && (GEMINI_VOICES as readonly string[]).includes(saved)) return saved;
+  let h = 0;
+  for (const ch of botId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return GEMINI_VOICES[h % GEMINI_VOICES.length];
+}
+
 /** A single non-streamed call that returns text (memory summaries) or JSON (memory extraction). */
 export async function geminiComplete(opts: { system: string; user: string; tier?: Tier; json?: boolean }): Promise<{ text: string; model: string; usage: { input_tokens: number; output_tokens: number } }> {
   const models = await geminiModels();

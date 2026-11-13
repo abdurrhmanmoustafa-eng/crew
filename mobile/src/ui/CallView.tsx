@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Speech from 'expo-speech';
 import * as Haptics from 'expo-haptics';
 import { File } from 'expo-file-system';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { crew, getState, useCrew } from '../data/store';
+import { speakAsBot, stopSpeaking } from '../data/voice';
 import type { Bot } from '../data/types';
 import { BotAvatar } from './BotAvatar';
 import { Icon } from './Icon';
@@ -52,13 +52,8 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
 
   useEffect(() => {
     alive.current = true;
-    const say = (text: string) =>
-      new Promise<void>((resolve) => {
-        let done = false;
-        const finish = () => { if (!done) { done = true; resolve(); } };
-        const guard = setTimeout(finish, 2500 + text.length * 75);
-        Speech.speak(text, { rate: bot.voiceSpeed || 1, onDone: () => { clearTimeout(guard); finish(); }, onStopped: finish, onError: finish });
-      });
+    // Natural AI voice from your Crew (each Bot its own); the phone's best voice if that's unavailable.
+    const say = (text: string) => speakAsBot(text, bot.id, { rate: bot.voiceSpeed || 1, voice: bot.voice, isAlive: () => alive.current });
     const botSays = async (text: string) => {
       if (!alive.current) return;
       setPhase('speaking');
@@ -162,7 +157,7 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
     return () => {
       alive.current = false;
       doneTalking.current?.();
-      void Speech.stop();
+      stopSpeaking();
       void recorder.stop().catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,7 +166,7 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
   function end() {
     alive.current = false;
     doneTalking.current?.();
-    void Speech.stop();
+    stopSpeaking();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setPhase('ended');
     setTimeout(() => (router.canGoBack() ? router.back() : router.replace('/')), 350);

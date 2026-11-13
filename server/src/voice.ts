@@ -10,7 +10,7 @@ import { newId } from './lib/ids.js';
 import type { AuthVars } from './lib/auth.js';
 import { appendRow, emitBot, getBotRow, getLive, listRoutines, listTasks, updateRow } from './store.js';
 import { enqueue } from './agent/loop.js';
-import { geminiTranscribeAudio } from './agent/gemini.js';
+import { GEMINI_VOICES, geminiSpeak, geminiTranscribeAudio, voiceForBot } from './agent/gemini.js';
 import { recordUsage } from './agent/claude.js';
 import { aiBlockedReason } from './plans.js';
 import { computerState } from './computer.js';
@@ -250,6 +250,29 @@ for (const path of ['/session', '/preview', '/stt']) {
 }
 
 // Free voice mode: the app records you, Gemini turns it into text, and the PC speaks the reply.
+// Natural voices for calls on the phone app: text in, WAV out (Gemini speech). Each Bot keeps its own voice.
+voiceApi.get('/voices', (c) => c.json({ voices: GEMINI_VOICES, available: !!env.geminiKey }));
+
+voiceApi.post('/speak', async (c) => {
+  if (!env.geminiKey) return c.json({ error: 'Natural voices need a Gemini key.' }, 400);
+  const user = c.get('user');
+  const p = await c.req.json<{ text?: string; botId?: string; voice?: string }>().catch(() => ({} as any));
+  const text = String(p.text ?? '').trim().slice(0, 1500);
+  if (!text) return c.json({ error: 'text required' }, 400);
+  const blocked = aiBlockedReason(user.id);
+  if (blocked) return c.json({ error: blocked }, 402);
+  const bot = p.botId ? ownBot(user.id, p.botId) : null;
+  const voice = p.voice || voiceForBot(bot?.id ?? user.id, bot?.voice);
+  try {
+    const r = await geminiSpeak(text, voice);
+    recordUsage(user.id, bot?.id ?? null, r.model, r.usage, 'voice');
+    return c.body(new Uint8Array(r.wav), 200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'X-Crew-Voice': voice });
+  } catch (e: any) {
+    console.warn('[voice] speak failed', e?.status, String(e?.message ?? e).slice(0, 200));
+    return c.json({ error: e?.status === 429 ? 'Gemini’s free voice limit was reached for now.' : 'The natural voice isn’t available right now.' }, 502);
+  }
+});
+
 voiceApi.post('/free-stt', async (c) => {
   if (!env.geminiKey) return c.json({ error: 'Free voice needs a Gemini key. Add one in Settings → Keys.' }, 400);
   const user = c.get('user');

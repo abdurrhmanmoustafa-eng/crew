@@ -8,6 +8,7 @@ import { BotAvatar } from '../../ui/BotAvatar';
 import { Icon } from '../../ui/Icon';
 import { C, COLOR_ORDER, SHAPES, palette } from '../../ui/theme';
 import { shortTime } from '../../ui/format';
+import { NATURAL_VOICES, speakAsBot, stopSpeaking } from '../../data/voice';
 
 const SPEEDS = [0.8, 1, 1.2, 1.4];
 
@@ -94,6 +95,29 @@ export default function BotDetailsScreen() {
 
         {!isRoom && (
           <Section title="Voice">
+            {mode === 'server' && (
+              <>
+                <Text style={s.hint}>{bot.name}’s voice on calls. Tap one to hear it.</Text>
+                <View style={[s.grid, { marginBottom: 10 }]}>
+                  {NATURAL_VOICES.map((v) => {
+                    const on = (bot.voice ?? '') === v;
+                    return (
+                      <Pressable
+                        key={v}
+                        style={[s.voiceChip, on && s.segOn]}
+                        onPress={() => {
+                          void crew.updateBot(bot.id, { voice: v });
+                          stopSpeaking();
+                          void speakAsBot(`Hi, I’m ${bot.name}. This is how I’ll sound on our calls.`, bot.id, { voice: v });
+                        }}
+                      >
+                        <Text style={[s.segText, on && { color: '#111' }]}>{v}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
             <Text style={s.hint}>How fast {bot.name} talks on calls.</Text>
             <View style={s.seg}>
               {SPEEDS.map((v) => (
@@ -254,6 +278,7 @@ const s = StyleSheet.create({
   segItem: { flex: 1, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: '#fff' },
   segText: { color: C.text, fontWeight: '600' },
+  voiceChip: { paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   rowTitle: { color: C.text, fontSize: 15, fontWeight: '500' },
   rowSub: { color: C.muted, fontSize: 13, marginTop: 2 },
