@@ -6,7 +6,7 @@ import { normalizeUrl } from '../data/api';
 import { crew } from '../data/store';
 import { BotAvatar } from '../ui/BotAvatar';
 import { PillButton, SheetHeader } from '../ui/kit';
-import { C } from '../ui/theme';
+import { type Colors, useTheme } from '../ui/theme';
 
 type Step = 'start' | 'pc' | 'cloud';
 
@@ -48,6 +48,7 @@ function Floater({ f, w, h }: { f: (typeof FLOATERS)[number]; w: number; h: numb
 
 /** First screen: Crew with floating Bots, then connect to your computer, sign in to the cloud, or try the demo. */
 export default function WelcomeScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [step, setStep] = useState<Step>('start');
@@ -121,8 +122,8 @@ export default function WelcomeScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FAFAFA' },
+const makeStyles = (C: Colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.sheet },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   brand: { color: C.text, fontSize: 44, fontWeight: '700', letterSpacing: -1 },
   tagline: { color: C.muted, fontSize: 18, lineHeight: 25, textAlign: 'center', marginTop: 8 },

@@ -7,12 +7,13 @@ import { crew } from '../data/store';
 import type { Toolkit } from '../data/types';
 import { Icon } from '../ui/Icon';
 import { RoundButton, SectionLabel, SheetHeader, SmallPill } from '../ui/kit';
-import { C, liftSmall } from '../ui/theme';
+import { liftSmall, type Colors, useTheme } from '../ui/theme';
 
 const TINTS = ['#8F59F9', '#1E86FC', '#13B7A2', '#F59312', '#FB2B3E', '#14C16F', '#F93498'];
 
 /** Connect your apps so Bots can use Gmail, Calendar, Slack, Notion and more. */
 export default function AppsScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const [onlyConnected, setOnlyConnected] = useState(false);
@@ -107,14 +108,14 @@ export default function AppsScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F6F7' },
+const makeStyles = (C: Colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.sheet },
   searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 18, alignItems: 'center' },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: C.bg },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: C.float },
   searchInput: { flex: 1, color: C.text, fontSize: 16 },
   notice: { color: C.warn, fontSize: 14, lineHeight: 20, marginHorizontal: 22, marginTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11 },
-  logoBox: { width: 48, height: 48, borderRadius: 14, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  logoBox: { width: 48, height: 48, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   logo: { width: 30, height: 30 },
   logoText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   name: { color: C.text, fontSize: 17, fontWeight: '600' },

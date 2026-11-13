@@ -9,7 +9,7 @@ import type { LibraryFile } from '../../data/types';
 import { Icon } from '../../ui/Icon';
 import { BackButton } from '../../ui/kit';
 import { Markdown } from '../../ui/Markdown';
-import { C } from '../../ui/theme';
+import { type Colors, useTheme } from '../../ui/theme';
 import { shortTime } from '../../ui/format';
 
 const TEXT = /\.(md|txt|csv|json|html?|log|ya?ml|tsv|js|ts|py)$/i;
@@ -18,6 +18,7 @@ const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.rou
 
 /** A Bot's Library: the reports, notes and files it saved for you. */
 export default function LibraryScreen() {
+  const { C, s } = useTheme(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const bot = useCrew((s) => s.bots.find((b) => b.id === id));
@@ -89,7 +90,7 @@ export default function LibraryScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   title: { color: C.text, fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },

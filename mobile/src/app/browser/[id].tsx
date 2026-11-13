@@ -7,7 +7,7 @@ import { api } from '../../data/api';
 import { crew, useCrew } from '../../data/store';
 import { Icon } from '../../ui/Icon';
 import { BackButton } from '../../ui/kit';
-import { C } from '../../ui/theme';
+import { type Colors, useTheme } from '../../ui/theme';
 
 // The Bot's browser screen is 1280x800; taps are scaled to it.
 const W = 1280;
@@ -15,6 +15,7 @@ const H = 800;
 
 /** Watch a Bot's browser live, and take over: tap to click, type, scroll. */
 export default function BrowserScreen() {
+  const { C, s } = useTheme(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const bot = useCrew((s) => s.bots.find((b) => b.id === id));
@@ -68,14 +69,14 @@ export default function BrowserScreen() {
       <View style={s.typeRow}>
         <TextInput style={s.input} value={typing} onChangeText={setTyping} placeholder="Type into the page" placeholderTextColor={C.faint} autoCapitalize="none" />
         <Pressable style={s.sendBtn} onPress={() => { if (typing) { void crew.browserInput(id, { type: 'type', text: typing }); setTyping(''); } }}>
-          <Icon name="send" size={18} color="#fff" />
+          <Icon name="send" size={18} color={C.onPrimary} />
         </Pressable>
       </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg, gap: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
   title: { color: C.text, fontSize: 17, fontWeight: '700' },

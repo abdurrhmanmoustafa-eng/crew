@@ -6,10 +6,11 @@ import * as Haptics from 'expo-haptics';
 import { useCrew } from '../data/store';
 import { BotAvatar } from '../ui/BotAvatar';
 import { Icon } from '../ui/Icon';
-import { C, palette } from '../ui/theme';
+import { palette, type Colors, useTheme } from '../ui/theme';
 
 /** A Bot is calling you. (In the finished app this rings on the lock screen through the phone's call system.) */
 export default function IncomingScreen() {
+  const { C, s } = useTheme(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const bot = useCrew((s) => s.bots.find((b) => b.id === id) ?? s.bots.find((b) => b.isPrimary) ?? s.bots[0]);
@@ -65,8 +66,8 @@ export default function IncomingScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center' },
+const makeStyles = (C: Colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.bg, alignItems: 'center' },
   glow: { position: 'absolute', top: -220, width: 640, height: 640, borderRadius: 320, opacity: 0.12 },
   kicker: { color: C.muted, fontSize: 15, letterSpacing: 0.5 },
   name: { color: C.text, fontSize: 40, fontWeight: '700', marginTop: 6 },

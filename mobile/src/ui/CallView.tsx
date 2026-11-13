@@ -10,7 +10,7 @@ import { speakAsBot, stopSpeaking } from '../data/voice';
 import type { Bot } from '../data/types';
 import { BotAvatar } from './BotAvatar';
 import { Icon } from './Icon';
-import { C, palette } from './theme';
+import { palette, type Colors, useTheme } from './theme';
 
 type Phase = 'connecting' | 'speaking' | 'listening' | 'thinking' | 'ended';
 const LABEL: Record<Phase, string> = { connecting: 'Connecting…', speaking: 'Speaking', listening: 'Listening', thinking: 'Thinking…', ended: 'Call ended' };
@@ -27,6 +27,7 @@ function forSpeech(md: string) {
 
 /** A voice call with a Bot. With your Crew connected it's a real conversation; in demo mode it plays a short script. */
 export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const real = useCrew((s) => s.mode === 'server');
   const p = palette(bot.avatarColor);
@@ -218,10 +219,11 @@ function upsertLast(c: Caption[], who: Caption['who'], text: string) {
 }
 
 function Control({ icon, label, on, onPress }: { icon: 'mic' | 'micOff' | 'speaker'; label: string; on: boolean; onPress: () => void }) {
+  const { C, s } = useTheme(makeStyles);
   return (
     <Pressable style={s.ctrlWrap} onPress={onPress} accessibilityLabel={label}>
       <View style={[s.ctrl, on && { backgroundColor: C.primary }]}>
-        <Icon name={icon} size={26} color={on ? '#fff' : C.text} />
+        <Icon name={icon} size={26} color={on ? C.onPrimary : C.text} />
       </View>
       <Text style={s.ctrlLabel}>{label}</Text>
     </Pressable>
@@ -230,6 +232,7 @@ function Control({ icon, label, on, onPress }: { icon: 'mic' | 'micOff' | 'speak
 
 /** The Bot, breathing: bigger pulses while it talks, a gentle ring while it listens. */
 function Orb({ bot, phase }: { bot: Bot; phase: Phase }) {
+  const { s } = useTheme(makeStyles);
   const p = palette(bot.avatarColor);
   const [pulse] = useState(() => new Animated.Value(0));
   const [bob] = useState(() => new Animated.Value(0));
@@ -267,8 +270,8 @@ function Orb({ bot, phase }: { bot: Bot; phase: Phase }) {
   );
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center' },
+const makeStyles = (C: Colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.bg, alignItems: 'center' },
   glow: { position: 'absolute', top: -220, width: 620, height: 620, borderRadius: 310, opacity: 0.1 },
   top: { alignItems: 'center', gap: 6 },
   name: { color: C.text, fontSize: 30, fontWeight: '700' },

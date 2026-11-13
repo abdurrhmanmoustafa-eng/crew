@@ -7,13 +7,14 @@ import type { Bot, Live } from '../data/types';
 import { BotAvatar } from '../ui/BotAvatar';
 import { Icon, type IconName } from '../ui/Icon';
 import { RoundButton } from '../ui/kit';
-import { C, lift, palette } from '../ui/theme';
+import { lift, palette, type Colors, useTheme } from '../ui/theme';
 import { shortTime } from '../ui/format';
 
 const open = (b: Bot) => router.push({ pathname: '/chat/[id]', params: { id: b.id } });
 
 /** Home: your main Bots up top, everyone else below. */
 export default function BotsScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const mode = useCrew((s) => s.mode);
   const bots = useCrew((s) => s.bots);
@@ -68,9 +69,9 @@ export default function BotsScreen() {
       )}
 
       {mode === 'server' && !online && (
-        <View style={[s.banner, { backgroundColor: '#FDECEC' }]}>
+        <View style={[s.banner, { backgroundColor: C.dangerBg }]}>
           <View style={[s.dot, { backgroundColor: C.danger }]} />
-          <Text style={[s.bannerText, { color: '#B4232A' }]}>Can’t reach your computer. Is Crew running and are you on the same Wi-Fi?</Text>
+          <Text style={[s.bannerText, { color: C.danger }]}>Can’t reach your computer. Is Crew running and are you on the same Wi-Fi?</Text>
         </View>
       )}
       {mode === 'demo' && (
@@ -107,6 +108,7 @@ export default function BotsScreen() {
 }
 
 function MenuItem({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const { C, s } = useTheme(makeStyles);
   return (
     <Pressable style={({ pressed }) => [s.menuItem, pressed && { backgroundColor: C.surface }]} onPress={onPress}>
       <Icon name={icon} size={20} color={C.text} />
@@ -125,6 +127,7 @@ function GroupFaces({ size }: { size: number }) {
 }
 
 function BotRow({ bot, live }: { bot: Bot; live?: Live }) {
+  const { C, s } = useTheme(makeStyles);
   const working = !!live?.isRunning;
   const waiting = !!live?.awaiting;
   return (
@@ -149,20 +152,20 @@ function BotRow({ bot, live }: { bot: Bot; live?: Live }) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 8 },
   headerActions: { flexDirection: 'row', gap: 10 },
-  me: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  me: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.float, alignItems: 'center', justifyContent: 'center' },
   meText: { color: C.muted, fontWeight: '600', fontSize: 15 },
-  menu: { position: 'absolute', right: 18, top: 110, zIndex: 10, backgroundColor: C.bg, borderRadius: 18, paddingVertical: 6, minWidth: 210 },
+  menu: { position: 'absolute', right: 18, top: 110, zIndex: 10, backgroundColor: C.float, borderRadius: 18, paddingVertical: 6, minWidth: 210 },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13 },
   menuText: { color: C.text, fontSize: 16, fontWeight: '500' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 4, paddingHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: C.surface },
   searchInput: { flex: 1, color: C.text, fontSize: 16 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, backgroundColor: '#F3EEFF' },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, backgroundColor: C.accentBg },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
-  bannerText: { color: '#5B33C9', fontSize: 14, fontWeight: '500', flex: 1 },
+  bannerText: { color: C.accentText, fontSize: 14, fontWeight: '500', flex: 1 },
   topRow: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingTop: 18, paddingBottom: 14 },
   topItem: { alignItems: 'center', width: '33%', gap: 8 },
   topName: { color: C.muted, fontSize: 15 },
@@ -176,6 +179,6 @@ const s = StyleSheet.create({
   time: { color: C.muted, fontSize: 14 },
   preview: { color: C.muted, fontSize: 15, flex: 1 },
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.primary },
-  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  badgeText: { color: C.onPrimary, fontSize: 12, fontWeight: '700' },
   empty: { color: C.muted, textAlign: 'center', marginTop: 60, fontSize: 15 },
 });

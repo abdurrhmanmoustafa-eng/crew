@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew, useCrew } from '../data/store';
 import type { Checkins } from '../data/types';
 import { Icon } from '../ui/Icon';
-import { C } from '../ui/theme';
+import { type Appearance, type Colors, setAppearance, useAppearance, useTheme } from '../ui/theme';
 
 const TIMES = ['07:00', '08:00', '09:00', '12:00', '16:30', '18:00'];
 const fmt = (t: string) => {
@@ -15,6 +15,7 @@ const fmt = (t: string) => {
 
 /** Account: plan & usage, connection, check-ins, permissions. */
 export default function AccountScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const user = useCrew((s) => s.user);
   const usage = useCrew((s) => s.usage);
@@ -23,6 +24,7 @@ export default function AccountScreen() {
   const online = useCrew((s) => s.online);
   const primary = useCrew((s) => s.bots.find((b) => b.isPrimary));
   const [check, setCheck] = useState<Checkins | null>(null);
+  const appearance = useAppearance();
 
   useEffect(() => { crew.checkins().then(setCheck).catch(() => {}); }, []);
 
@@ -51,6 +53,18 @@ export default function AccountScreen() {
           </View>
         </View>
 
+        <Text style={s.section}>Appearance</Text>
+        <View style={s.card}>
+          <View style={s.seg}>
+            {(['system', 'light', 'dark'] as Appearance[]).map((a) => (
+              <Pressable key={a} style={[s.segItem, appearance === a && s.segOn]} onPress={() => setAppearance(a)} accessibilityLabel={`${a} appearance`}>
+                <Text style={[s.segText, appearance === a && { color: C.onPrimary }]}>{a === 'system' ? 'System' : a === 'light' ? 'Light' : 'Dark'}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={s.hint}>{appearance === 'system' ? 'Follows your phone’s light or dark setting.' : appearance === 'light' ? 'Always light.' : 'Always dark.'}</Text>
+        </View>
+
         {usage && (
           <>
             <Text style={s.section}>Plan & usage</Text>
@@ -69,7 +83,7 @@ export default function AccountScreen() {
         <View style={s.card}>
           <View style={s.rowBetween}>
             <Text style={s.item}>{mode === 'demo' ? 'Demo' : 'Your Crew'}</Text>
-            <View style={[s.pill, mode === 'server' && { backgroundColor: online ? C.successBg : '#FDECEC' }]}>
+            <View style={[s.pill, mode === 'server' && { backgroundColor: online ? C.successBg : C.dangerBg }]}>
               <Text style={[s.pillText, mode === 'server' && { color: online ? C.success : C.danger }]}>{mode === 'demo' ? 'Sample Bots' : online ? 'Connected' : 'Offline'}</Text>
             </View>
           </View>
@@ -96,7 +110,7 @@ export default function AccountScreen() {
                     const on = check.times.includes(t);
                     return (
                       <Pressable key={t} style={[s.time, on && s.timeOn]} onPress={() => void updateCheck({ times: on ? check.times.filter((x) => x !== t) : [...check.times, t].sort() })}>
-                        <Text style={[s.timeText, on && { color: '#fff' }]}>{fmt(t)}</Text>
+                        <Text style={[s.timeText, on && { color: C.onPrimary }]}>{fmt(t)}</Text>
                       </Pressable>
                     );
                   })}
@@ -121,6 +135,7 @@ export default function AccountScreen() {
 }
 
 function Row({ label, onPress }: { label: string; onPress: () => void }) {
+  const { C, s } = useTheme(makeStyles);
   return (
     <Pressable style={s.navRow} onPress={onPress}>
       <Text style={s.item}>{label}</Text>
@@ -129,7 +144,7 @@ function Row({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   barTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
@@ -137,7 +152,7 @@ const s = StyleSheet.create({
   body: { padding: 20, gap: 10, paddingBottom: 40 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontSize: 24, fontWeight: '700' },
+  avatarText: { color: C.onPrimary, fontSize: 24, fontWeight: '700' },
   name: { color: C.text, fontSize: 20, fontWeight: '700' },
   email: { color: C.muted, fontSize: 15 },
   section: { color: C.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 14 },
@@ -148,11 +163,15 @@ const s = StyleSheet.create({
   meter: { height: 8, borderRadius: 4, backgroundColor: C.surface3, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: 4, backgroundColor: C.primary },
   hint: { color: C.muted, fontSize: 14, lineHeight: 19 },
-  pill: { backgroundColor: '#F3EEFF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
-  pillText: { color: '#5B33C9', fontSize: 13, fontWeight: '600' },
+  pill: { backgroundColor: C.accentBg, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
+  pillText: { color: C.accentText, fontSize: 13, fontWeight: '600' },
   linkBtn: { paddingTop: 4 },
   linkText: { color: C.primary, fontSize: 15, fontWeight: '600' },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  seg: { flexDirection: 'row', backgroundColor: C.surface2, borderRadius: 14, padding: 3, gap: 3 },
+  segItem: { flex: 1, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: C.primary },
+  segText: { color: C.text, fontSize: 15, fontWeight: '600' },
   time: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, backgroundColor: C.surface2 },
   timeOn: { backgroundColor: C.primary },
   timeText: { color: C.text, fontSize: 14, fontWeight: '500' },

@@ -7,7 +7,7 @@ import type { BotDetails } from '../../data/types';
 import { BotAvatar } from '../../ui/BotAvatar';
 import { Icon } from '../../ui/Icon';
 import { BackButton } from '../../ui/kit';
-import { C, COLOR_ORDER, SHAPES, palette } from '../../ui/theme';
+import { COLOR_ORDER, SHAPES, palette, type Colors, useTheme } from '../../ui/theme';
 import { shortTime } from '../../ui/format';
 import { NATURAL_VOICES, speakAsBot, stopSpeaking } from '../../data/voice';
 
@@ -15,6 +15,7 @@ const SPEEDS = [0.8, 1, 1.2, 1.4];
 
 /** Everything about one Bot: its setup, what it remembers, its skills, routines, tasks and files. */
 export default function BotDetailsScreen() {
+  const { C, s } = useTheme(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const bot = useCrew((s) => s.bots.find((b) => b.id === id));
@@ -112,7 +113,7 @@ export default function BotDetailsScreen() {
                           void speakAsBot(`Hi, I’m ${bot.name}. This is how I’ll sound on our calls.`, bot.id, { voice: v });
                         }}
                       >
-                        <Text style={[s.segText, on && { color: '#fff' }]}>{v}</Text>
+                        <Text style={[s.segText, on && { color: C.onPrimary }]}>{v}</Text>
                       </Pressable>
                     );
                   })}
@@ -123,7 +124,7 @@ export default function BotDetailsScreen() {
             <View style={s.seg}>
               {SPEEDS.map((v) => (
                 <Pressable key={v} style={[s.segItem, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && s.segOn]} onPress={() => void crew.updateBot(bot.id, { voiceSpeed: v })}>
-                  <Text style={[s.segText, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && { color: '#fff' }]}>{v}×</Text>
+                  <Text style={[s.segText, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && { color: C.onPrimary }]}>{v}×</Text>
                 </Pressable>
               ))}
             </View>
@@ -226,6 +227,7 @@ export default function BotDetailsScreen() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const { s } = useTheme(makeStyles);
   return (
     <View style={{ gap: 8 }}>
       <Text style={s.section}>{title}</Text>
@@ -234,6 +236,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  const { s } = useTheme(makeStyles);
   return (
     <View style={{ gap: 6, marginBottom: 6 }}>
       <Text style={s.fieldLabel}>{label}</Text>
@@ -243,6 +246,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 function Link({ icon, label, sub, onPress }: { icon: 'file' | 'globe'; label: string; sub: string; onPress: () => void }) {
+  const { C, s } = useTheme(makeStyles);
   return (
     <Pressable style={s.row} onPress={onPress}>
       <Icon name={icon} size={20} color={C.text} />
@@ -255,7 +259,7 @@ function Link({ icon, label, sub, onPress }: { icon: 'file' | 'globe'; label: st
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   back: { width: 50 },
@@ -292,6 +296,6 @@ const s = StyleSheet.create({
   btnGhost: { backgroundColor: C.surface3 },
   btnGhostText: { color: C.text, fontWeight: '600' },
   btnText: { color: '#fff', fontWeight: '700' },
-  delete: { alignItems: 'center', paddingVertical: 15, borderRadius: 27, backgroundColor: '#FDECEC' },
+  delete: { alignItems: 'center', paddingVertical: 15, borderRadius: 27, backgroundColor: C.dangerBg },
   deleteText: { color: C.danger, fontSize: 16, fontWeight: '600' },
 });

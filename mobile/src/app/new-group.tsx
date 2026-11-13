@@ -5,10 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew, useCrew } from '../data/store';
 import { BotAvatar } from '../ui/BotAvatar';
 import { Icon } from '../ui/Icon';
-import { C } from '../ui/theme';
+import { type Colors, useTheme } from '../ui/theme';
 
 /** A group chat: message several Bots at once; the right ones answer. */
 export default function NewGroupScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const bots = useCrew((s) => s.bots.filter((b) => b.kind !== 'room'));
   const [name, setName] = useState('');
@@ -48,7 +49,7 @@ export default function NewGroupScreen() {
                 <Text style={s.name}>{b.name}</Text>
                 <Text style={s.sub}>{b.label}</Text>
               </View>
-              <View style={[s.check, on && { backgroundColor: C.primary, borderColor: C.primary }]}>{on && <Icon name="check" size={14} color="#fff" strokeWidth={3} />}</View>
+              <View style={[s.check, on && { backgroundColor: C.primary, borderColor: C.primary }]}>{on && <Icon name="check" size={14} color={C.onPrimary} strokeWidth={3} />}</View>
             </Pressable>
           );
         })}
@@ -57,7 +58,7 @@ export default function NewGroupScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   barTitle: { color: C.text, fontSize: 17, fontWeight: '700' },

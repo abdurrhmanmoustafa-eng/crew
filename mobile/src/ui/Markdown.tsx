@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { C } from './theme';
+import { type Colors, useTheme } from './theme';
 
 // A small Markdown renderer for Bot replies: headings, bold/italic, inline code, code blocks,
 // bullet and numbered lists, links and simple tables (shown as rows).
@@ -54,7 +54,7 @@ function parse(src: string): Block[] {
 }
 
 /** Inline: **bold**, *italic* / _italic_, `code`, [text](url), bare URLs. */
-function inline(text: string, color: string, key = 'i'): ReactNode[] {
+function inline(text: string, color: string, key: string, s: Styles): ReactNode[] {
   const out: ReactNode[] = [];
   const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s)]+)/g;
   let last = 0;
@@ -64,7 +64,7 @@ function inline(text: string, color: string, key = 'i'): ReactNode[] {
     if (m.index > last) out.push(text.slice(last, m.index));
     const t = m[0];
     const k = `${key}-${n++}`;
-    if (t.startsWith('**') || t.startsWith('__')) out.push(<Text key={k} style={{ fontWeight: '700' }}>{inline(t.slice(2, -2), color, k)}</Text>);
+    if (t.startsWith('**') || t.startsWith('__')) out.push(<Text key={k} style={{ fontWeight: '700' }}>{inline(t.slice(2, -2), color, k, s)}</Text>);
     else if (t.startsWith('`')) out.push(<Text key={k} style={s.code}>{t.slice(1, -1)}</Text>);
     else if (t.startsWith('[')) {
       const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t)!;
@@ -77,7 +77,9 @@ function inline(text: string, color: string, key = 'i'): ReactNode[] {
   return out;
 }
 
-export function Markdown({ text, color = C.text, size = 16 }: { text: string; color?: string; size?: number }) {
+export function Markdown({ text, color, size = 16 }: { text: string; color?: string; size?: number }) {
+  const { C, s } = useTheme(makeStyles);
+  color ??= C.text;
   const blocks = parse(text);
   const base = { color, fontSize: size, lineHeight: size * 1.4 };
   return (
@@ -85,12 +87,12 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'h':
-            return <Text key={i} style={[base, { fontWeight: '700', fontSize: size + (b.level <= 2 ? 3 : 1) }]}>{inline(b.text, color, `h${i}`)}</Text>;
+            return <Text key={i} style={[base, { fontWeight: '700', fontSize: size + (b.level <= 2 ? 3 : 1) }]}>{inline(b.text, color, `h${i}`, s)}</Text>;
           case 'li':
             return (
               <View key={i} style={{ flexDirection: 'row', paddingLeft: b.indent * 14, gap: 6 }}>
                 <Text style={[base, { minWidth: 14 }]}>{b.marker}</Text>
-                <Text style={[base, { flex: 1 }]}>{inline(b.text, color, `l${i}`)}</Text>
+                <Text style={[base, { flex: 1 }]}>{inline(b.text, color, `l${i}`, s)}</Text>
               </View>
             );
           case 'code':
@@ -101,7 +103,7 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
                 {b.rows.map((r, ri) => (
                   <View key={ri} style={[s.tr, ri === 0 && { backgroundColor: 'rgba(0,0,0,0.04)' }]}>
                     {r.map((cell, ci) => (
-                      <Text key={ci} style={[base, s.td, { fontSize: size - 2 }, ri === 0 && { fontWeight: '700' }]}>{inline(cell, color, `t${i}${ri}${ci}`)}</Text>
+                      <Text key={ci} style={[base, s.td, { fontSize: size - 2 }, ri === 0 && { fontWeight: '700' }]}>{inline(cell, color, `t${i}${ri}${ci}`, s)}</Text>
                     ))}
                   </View>
                 ))}
@@ -115,7 +117,7 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
                 {b.text.split('\n').map((ln, li) => (
                   <Fragment key={li}>
                     {li > 0 ? '\n' : ''}
-                    {inline(ln, color, `p${i}-${li}`)}
+                    {inline(ln, color, `p${i}-${li}`, s)}
                   </Fragment>
                 ))}
               </Text>
@@ -126,10 +128,12 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
   );
 }
 
-const s = StyleSheet.create({
-  code: { fontFamily: 'monospace', backgroundColor: 'rgba(0,0,0,0.06)', fontSize: 14 },
+type Styles = ReturnType<typeof makeStyles>;
+
+const makeStyles = (C: Colors) => StyleSheet.create({
+  code: { fontFamily: 'monospace', backgroundColor: C.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', fontSize: 14 },
   codeBlock: { fontFamily: 'monospace', fontSize: 13, color: C.text, backgroundColor: C.surface2, borderRadius: 12, padding: 12 },
-  link: { color: '#2563EB', textDecorationLine: 'underline' },
+  link: { color: C.dark ? '#8AB4FF' : '#2563EB', textDecorationLine: 'underline' },
   table: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   td: { flex: 1, paddingHorizontal: 8, paddingVertical: 6 },

@@ -152,6 +152,7 @@ export function Sidebar() {
                 ]}
               >
                 <div className="menu__header">{user?.email}</div>
+                <ThemeSwitch />
               </Menu>
             )}
           </div>
@@ -161,5 +162,20 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+  );
+}
+
+/** Quick appearance switch in the account menu: System, Light or Dark (same as Settings → General). */
+function ThemeSwitch() {
+  const theme = useConfigUI((s) => s.theme);
+  const setTheme = useConfigUI((s) => s.setTheme);
+  return (
+    <div className="theme-switch" role="radiogroup" aria-label="Appearance" onClick={(e) => e.stopPropagation()}>
+      {(['system', 'light', 'dark'] as const).map((t) => (
+        <button key={t} type="button" role="radio" aria-checked={theme === t} className={`theme-switch__opt${theme === t ? ' is-on' : ''}`} onClick={() => setTheme(t)}>
+          {t === 'system' ? 'System' : t === 'light' ? 'Light' : 'Dark'}
+        </button>
+      ))}
+    </div>
   );
 }

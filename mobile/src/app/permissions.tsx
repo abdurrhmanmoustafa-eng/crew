@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew } from '../data/store';
 import type { Policy } from '../data/types';
 import { BackButton } from '../ui/kit';
-import { C } from '../ui/theme';
+import { type Colors, useTheme } from '../ui/theme';
 
 const human = (slug: string) => {
   const parts = slug.split(/[_:]/).filter(Boolean);
@@ -14,6 +14,7 @@ const human = (slug: string) => {
 
 /** Actions your Bots may take without asking first. Remove one and they ask again. */
 export default function PermissionsScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<Policy[] | null>(null);
   const load = useCallback(() => { crew.policies().then(setList).catch(() => setList([])); }, []);
@@ -47,7 +48,7 @@ export default function PermissionsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 10 },
   title: { color: C.text, fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },

@@ -3,23 +3,24 @@ import { ActivityIndicator, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { crew, useCrew } from '../data/store';
-import { C } from '../ui/theme';
+import { useColors } from '../ui/theme';
 
 export default function RootLayout() {
+  const C = useColors();
   const mode = useCrew((s) => s.mode);
   useEffect(() => { void crew.init(); }, []);
 
   if (mode === 'loading')
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={C.dark ? "light" : "dark"} />
         <ActivityIndicator color={C.muted} />
       </View>
     );
 
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={C.dark ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />

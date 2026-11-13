@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew } from '../data/store';
 import { BotAvatar } from '../ui/BotAvatar';
 import { PillButton, SheetHeader } from '../ui/kit';
-import { C, COLOR_ORDER, SHAPES, palette, type AvatarColor, type AvatarShape } from '../ui/theme';
+import { COLOR_ORDER, SHAPES, palette, type AvatarColor, type AvatarShape, type Colors, useTheme } from '../ui/theme';
 
 const JOBS = ['Research', 'Inbox', 'Sales', 'Design', 'Finance', 'Support', 'Writing', 'Scheduling'];
 
 /** Create New Bot: pick its look, then give it a role. */
 export default function NewBotScreen() {
+  const { C, s } = useTheme(makeStyles);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [label, setLabel] = useState('');
@@ -45,7 +46,7 @@ export default function NewBotScreen() {
         <View style={s.chips}>
           {JOBS.map((j) => (
             <Pressable key={j} style={[s.chip, label === j && s.chipOn]} onPress={() => setLabel(j)}>
-              <Text style={[s.chipText, label === j && { color: '#fff' }]}>{j}</Text>
+              <Text style={[s.chipText, label === j && { color: C.onPrimary }]}>{j}</Text>
             </Pressable>
           ))}
         </View>
@@ -73,8 +74,8 @@ export default function NewBotScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F6F7' },
+const makeStyles = (C: Colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.sheet },
   body: { paddingHorizontal: 22, paddingBottom: 20, gap: 14 },
   hero: { alignItems: 'center', justifyContent: 'center', height: 190 },
   name: { backgroundColor: C.surface2, color: C.text, fontSize: 22, fontWeight: '600', borderRadius: 18, height: 60, paddingHorizontal: 16 },
@@ -85,7 +86,7 @@ const s = StyleSheet.create({
   chipText: { color: C.text, fontSize: 14, fontWeight: '500' },
   shapes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 14 },
   shape: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  shapeOn: { borderColor: C.surface3, backgroundColor: C.bg },
+  shapeOn: { borderColor: C.surface3, backgroundColor: C.float },
   colors: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10, paddingHorizontal: 10 },
   ring: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   dot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },

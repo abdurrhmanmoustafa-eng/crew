@@ -13,7 +13,7 @@ import type { Attachment, Bot, Row } from '../../data/types';
 import { BotAvatar } from '../../ui/BotAvatar';
 import { Icon } from '../../ui/Icon';
 import { Markdown } from '../../ui/Markdown';
-import { C, lift, palette } from '../../ui/theme';
+import { lift, palette, type Colors, useTheme } from '../../ui/theme';
 import { BackButton, RoundButton } from '../../ui/kit';
 
 const EMPTY: Row[] = [];
@@ -33,6 +33,7 @@ async function readBase64(uri: string): Promise<string> {
 }
 
 export default function ChatScreen() {
+  const { C, s: st } = useTheme(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const bot = useCrew((s) => s.bots.find((b) => b.id === id));
@@ -221,7 +222,7 @@ export default function ChatScreen() {
           )}
           {text.trim() || files.length ? (
             <Pressable style={[st.send, sending && { opacity: 0.5 }]} onPress={send} accessibilityLabel="Send">
-              <Icon name="send" size={17} color="#fff" />
+              <Icon name="send" size={17} color={C.onPrimary} />
             </Pressable>
           ) : (
             <Pressable style={[st.mic, rec === 'recording' && { backgroundColor: C.danger }]} onPress={toggleRecording} disabled={rec === 'transcribing'} accessibilityLabel={rec === 'recording' ? 'Stop recording' : 'Voice message'}>
@@ -235,6 +236,7 @@ export default function ChatScreen() {
 }
 
 function RowView({ row, bot }: { row: Row; bot: Bot }) {
+  const { C, s: st } = useTheme(makeStyles);
   const b = row.body;
   const p = palette(bot.avatarColor);
   const [busy, setBusy] = useState(false);
@@ -249,7 +251,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
         {b.from && <Text style={st.from}>{b.from.kind === 'voice' ? 'From a voice call' : `From ${b.from.name}`}</Text>}
         <View style={st.userBubble}>
           {b.attachments?.map((a, i) => (
-            <View key={i} style={st.attach}><Icon name={a.mime.startsWith('image/') ? 'image' : 'file'} size={14} color="#fff" /><Text style={st.attachText} numberOfLines={1}>{a.name}</Text></View>
+            <View key={i} style={st.attach}><Icon name={a.mime.startsWith('image/') ? 'image' : 'file'} size={14} color={C.onPrimary} /><Text style={st.attachText} numberOfLines={1}>{a.name}</Text></View>
           ))}
           <Text style={st.userText}>{b.text}</Text>
         </View>
@@ -363,6 +365,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
 }
 
 function Typing({ color }: { color: string }) {
+  const { s: st } = useTheme(makeStyles);
   const [n, setN] = useState(0);
   useEffect(() => { const t = setInterval(() => setN((x) => (x + 1) % 3), 380); return () => clearInterval(t); }, []);
   return (
@@ -386,11 +389,11 @@ function dayTime(ts: number): string {
   return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${time}`;
 }
 
-const st = StyleSheet.create({
+const makeStyles = (C: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: C.bg },
   pillWrap: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
-  namePill: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: 7, paddingRight: 16, borderRadius: 22, backgroundColor: C.bg, maxWidth: '100%' },
+  namePill: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: 7, paddingRight: 16, borderRadius: 22, backgroundColor: C.float, maxWidth: '100%' },
   hName: { color: C.text, fontSize: 16, fontWeight: '600' },
   hSub: { fontSize: 12, marginTop: -1 },
   list: { paddingHorizontal: 16, paddingTop: 6, gap: 8, paddingBottom: 20 },
@@ -400,16 +403,16 @@ const st = StyleSheet.create({
   from: { color: C.faint, fontSize: 12, marginBottom: 3, marginHorizontal: 8 },
   userWrap: { alignItems: 'flex-end' },
   userBubble: { maxWidth: '82%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, gap: 6, backgroundColor: C.primary },
-  userText: { color: '#fff', fontSize: 16, lineHeight: 22 },
-  attach: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6 },
-  attachText: { color: '#fff', fontSize: 13, flexShrink: 1 },
+  userText: { color: C.onPrimary, fontSize: 16, lineHeight: 22 },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.dark ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.14)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6 },
+  attachText: { color: C.onPrimary, fontSize: 13, flexShrink: 1 },
   botWrap: { alignItems: 'flex-start' },
   botBubble: { maxWidth: '86%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: C.surface },
   botText: { color: C.text, fontSize: 15, lineHeight: 21 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
   stepDot: { width: 7, height: 7, borderRadius: 4 },
   stepText: { color: C.muted, fontSize: 14, flex: 1 },
-  card: { backgroundColor: C.bg, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4, boxShadow: '0px 2px 10px rgba(0,0,0,0.05)' },
+  card: { backgroundColor: C.float, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4, boxShadow: '0px 2px 10px rgba(0,0,0,0.05)' },
   cardKicker: { color: C.warn, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   cardTitle: { color: C.text, fontSize: 17, fontWeight: '600' },
   cardDetail: { color: C.muted, fontSize: 14, lineHeight: 19 },
@@ -418,7 +421,7 @@ const st = StyleSheet.create({
   cardPrimary: { backgroundColor: C.primary },
   cardGhost: { backgroundColor: C.surface },
   cardGhostText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  cardPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  cardPrimaryText: { color: C.onPrimary, fontSize: 15, fontWeight: '600' },
   options: { gap: 8, marginTop: 10 },
   option: { borderRadius: 22, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: C.surface },
   optionText: { color: C.text, fontSize: 15, fontWeight: '600' },
@@ -434,7 +437,7 @@ const st = StyleSheet.create({
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface, paddingHorizontal: 18, height: 46, borderRadius: 23 },
   menuText: { color: C.text, fontSize: 15, fontWeight: '600' },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 14, paddingTop: 8, backgroundColor: C.bg },
-  inputPill: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, borderRadius: 24, backgroundColor: C.bg, paddingLeft: 6, paddingRight: 5, paddingVertical: 4 },
+  inputPill: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, borderRadius: 24, backgroundColor: C.float, paddingLeft: 6, paddingRight: 5, paddingVertical: 4 },
   input: { flex: 1, minHeight: 40, maxHeight: 120, color: C.text, fontSize: 16, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10 },
   recording: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger },
