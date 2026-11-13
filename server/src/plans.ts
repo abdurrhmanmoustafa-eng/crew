@@ -4,13 +4,14 @@ import { usageFor } from './agent/claude.js';
 
 // Plans and monthly AI budgets. In the cloud, Crew pays for AI with its own keys, so each account
 // gets a monthly budget (in USD of model cost) and Bots pause when it runs out until next month.
-// Override the amounts with CREW_PLAN_LIMITS="free:1,starter:5,pro:15".
+// Override the amounts with CREW_PLAN_LIMITS="pro:10,extra:35,ultra:100".
 
 export type PlanId = string;
 
 function parseLimits(): Record<PlanId, number> {
   const raw = (process.env.CREW_PLAN_LIMITS ?? '').trim();
-  const out: Record<PlanId, number> = { free: 1, starter: 5, pro: 15 };
+  // Pro $30/mo, Extra $100/mo, Ultra $300/mo: about a third of the price goes to AI.
+  const out: Record<PlanId, number> = { pro: 10, extra: 35, ultra: 100 };
   if (!raw) return out;
   for (const part of raw.split(',')) {
     const [k, v] = part.split(':').map((s) => s.trim());
@@ -20,7 +21,7 @@ function parseLimits(): Record<PlanId, number> {
 }
 
 export const PLAN_LIMITS = parseLimits();
-export const DEFAULT_PLAN: PlanId = process.env.CREW_DEFAULT_PLAN?.trim() || 'free';
+export const DEFAULT_PLAN: PlanId = process.env.CREW_DEFAULT_PLAN?.trim() || 'pro';
 /** Limits apply in the cloud (Crew's keys). On your own PC with your own keys, there's no cap. */
 export const limitsOn = () => env.cloud || process.env.CREW_LIMITS === '1';
 
