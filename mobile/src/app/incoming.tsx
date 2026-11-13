@@ -66,15 +66,15 @@ export default function IncomingScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0B0D', alignItems: 'center' },
-  glow: { position: 'absolute', top: -220, width: 640, height: 640, borderRadius: 320, opacity: 0.16 },
+  screen: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center' },
+  glow: { position: 'absolute', top: -220, width: 640, height: 640, borderRadius: 320, opacity: 0.12 },
   kicker: { color: C.muted, fontSize: 15, letterSpacing: 0.5 },
-  name: { color: '#fff', fontSize: 40, fontWeight: '700', marginTop: 6 },
+  name: { color: C.text, fontSize: 40, fontWeight: '700', marginTop: 6 },
   sub: { color: C.muted, fontSize: 17, marginTop: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   wave: { position: 'absolute', width: 170, height: 170, borderRadius: 85 },
   buttons: { flexDirection: 'row', justifyContent: 'space-around', width: '100%' },
   btnWrap: { alignItems: 'center', gap: 10 },
   btn: { width: 78, height: 78, borderRadius: 39, alignItems: 'center', justifyContent: 'center' },
-  btnLabel: { color: '#fff', fontSize: 15 },
+  btnLabel: { color: C.text, fontSize: 15 },
 });

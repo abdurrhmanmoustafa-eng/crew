@@ -5,11 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew, useCrew } from '../data/store';
 import type { Bot, Live } from '../data/types';
 import { BotAvatar } from '../ui/BotAvatar';
-import { Icon } from '../ui/Icon';
-import { C, palette } from '../ui/theme';
+import { Icon, type IconName } from '../ui/Icon';
+import { RoundButton } from '../ui/kit';
+import { C, lift, palette } from '../ui/theme';
 import { shortTime } from '../ui/format';
 
-/** Home: your Bots and group chats, newest activity first. */
+const open = (b: Bot) => router.push({ pathname: '/chat/[id]', params: { id: b.id } });
+
+/** Home: your main Bots up top, everyone else below. */
 export default function BotsScreen() {
   const insets = useSafeAreaInsets();
   const mode = useCrew((s) => s.mode);
@@ -18,46 +21,56 @@ export default function BotsScreen() {
   const online = useCrew((s) => s.online);
   const user = useCrew((s) => s.user);
   const [q, setQ] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const list = useMemo(() => {
+  const { top, rest } = useMemo(() => {
     const f = q.trim().toLowerCase();
-    return [...bots]
+    const sorted = [...bots]
       .filter((b) => !f || b.name.toLowerCase().includes(f) || b.label.toLowerCase().includes(f))
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || b.lastActivityAt - a.lastActivityAt);
+    if (f) return { top: [] as Bot[], rest: sorted };
+    const agents = sorted.filter((b) => b.kind !== 'room');
+    const top = agents.slice(0, 3);
+    return { top, rest: sorted.filter((b) => !top.includes(b)) };
   }, [bots, q]);
 
   if (mode === 'signedOut') return <Redirect href="/welcome" />;
 
+  const go = (path: '/new-bot' | '/new-group' | '/apps') => { setMenu(false); router.push(path); };
+
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 8 }]}>
+    <View style={[s.screen, { paddingTop: insets.top + 6 }]}>
       <View style={s.header}>
-        <Text style={s.title}>Bots</Text>
+        <Pressable style={[s.me, lift]} onPress={() => router.push('/account')} accessibilityLabel="Account">
+          <Text style={s.meText}>{(user.name || 'Y').slice(0, 2).toUpperCase()}</Text>
+        </Pressable>
         <View style={s.headerActions}>
-          <Pressable style={s.roundBtn} onPress={() => router.push('/apps')} accessibilityLabel="Connect apps" hitSlop={6}>
-            <Icon name="apps" size={19} />
-          </Pressable>
-          <Pressable style={s.roundBtn} onPress={() => router.push('/new-group')} accessibilityLabel="New group chat" hitSlop={6}>
-            <Icon name="users" size={19} />
-          </Pressable>
-          <Pressable style={s.roundBtn} onPress={() => router.push('/new-bot')} accessibilityLabel="New Bot" hitSlop={6}>
-            <Icon name="plus" size={20} />
-          </Pressable>
-          <Pressable style={s.me} onPress={() => router.push('/account')} accessibilityLabel="Account" hitSlop={6}>
-            <Text style={s.meText}>{(user.name || 'Y')[0].toUpperCase()}</Text>
-          </Pressable>
+          <RoundButton icon={searching ? 'close' : 'search'} label="Search" onPress={() => { setSearching((x) => !x); setQ(''); }} />
+          <RoundButton icon="plus" label="New" onPress={() => setMenu((m) => !m)} />
         </View>
       </View>
 
-      <View style={s.search}>
-        <Icon name="search" size={18} color={C.faint} />
-        <TextInput value={q} onChangeText={setQ} placeholder="Search Bots" placeholderTextColor={C.faint} style={s.searchInput} autoCorrect={false} />
-      </View>
+      {menu && (
+        <View style={[s.menu, lift]}>
+          <MenuItem icon="plus" label="New Bot" onPress={() => go('/new-bot')} />
+          <MenuItem icon="users" label="New group chat" onPress={() => go('/new-group')} />
+          <MenuItem icon="apps" label="Connect apps" onPress={() => go('/apps')} />
+        </View>
+      )}
+
+      {searching && (
+        <View style={s.search}>
+          <Icon name="search" size={18} color={C.faint} />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Search Bots" placeholderTextColor={C.faint} style={s.searchInput} autoCorrect={false} />
+        </View>
+      )}
 
       {mode === 'server' && !online && (
-        <View style={[s.banner, { backgroundColor: 'rgba(229,72,77,0.14)' }]}>
+        <View style={[s.banner, { backgroundColor: '#FDECEC' }]}>
           <View style={[s.dot, { backgroundColor: C.danger }]} />
-          <Text style={[s.bannerText, { color: '#FF9DA0' }]}>Can’t reach your computer. Is Crew running and are you on the same Wi-Fi?</Text>
+          <Text style={[s.bannerText, { color: '#B4232A' }]}>Can’t reach your computer. Is Crew running and are you on the same Wi-Fi?</Text>
         </View>
       )}
       {mode === 'demo' && (
@@ -68,23 +81,45 @@ export default function BotsScreen() {
       )}
 
       <FlatList
-        data={list}
+        data={rest}
         keyExtractor={(b) => b.id}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
+        ListHeaderComponent={top.length ? (
+          <View style={s.topRow}>
+            {top.map((b) => (
+              <Pressable key={b.id} style={s.topItem} onPress={() => open(b)}>
+                <View>
+                  <BotAvatar shape={b.avatarShape} color={b.avatarColor} size={92} mood={live[b.id]?.isRunning ? 'happy' : 'idle'} />
+                  {b.isPrimary && <View style={s.star}><Text style={s.starText}>★</Text></View>}
+                  {b.unread > 0 && <View style={s.unreadDot} />}
+                </View>
+                <Text style={s.topName} numberOfLines={1}>{b.label || b.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : undefined}
         renderItem={({ item }) => <BotRow bot={item} live={live[item.id]} />}
-        ItemSeparatorComponent={() => <View style={s.sep} />}
         refreshControl={<RefreshControl tintColor={C.muted} refreshing={refreshing} onRefresh={() => { setRefreshing(true); crew.refresh(); setTimeout(() => setRefreshing(false), 700); }} />}
-        ListEmptyComponent={<Text style={s.empty}>{mode === 'server' && !online ? 'Waiting for your computer…' : 'No Bots yet. Tap + to create one.'}</Text>}
+        ListEmptyComponent={!top.length ? <Text style={s.empty}>{mode === 'server' && !online ? 'Waiting for your computer…' : q ? `No Bots match “${q}”.` : 'No Bots yet. Tap + to create one.'}</Text> : undefined}
       />
     </View>
+  );
+}
+
+function MenuItem({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable style={({ pressed }) => [s.menuItem, pressed && { backgroundColor: C.surface }]} onPress={onPress}>
+      <Icon name={icon} size={20} color={C.text} />
+      <Text style={s.menuText}>{label}</Text>
+    </Pressable>
   );
 }
 
 function GroupFaces({ size }: { size: number }) {
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ position: 'absolute', left: 0, top: 0 }}><BotAvatar shape="dome" color="blue" size={size * 0.62} /></View>
-      <View style={{ position: 'absolute', right: 0, bottom: 0 }}><BotAvatar shape="pod" color="violet" size={size * 0.62} /></View>
+      <View style={{ position: 'absolute', left: 0, top: 0 }}><BotAvatar shape="dome" color="blue" size={size * 0.64} /></View>
+      <View style={{ position: 'absolute', right: 0, bottom: 0 }}><BotAvatar shape="pod" color="violet" size={size * 0.64} /></View>
     </View>
   );
 }
@@ -93,31 +128,21 @@ function BotRow({ bot, live }: { bot: Bot; live?: Live }) {
   const working = !!live?.isRunning;
   const waiting = !!live?.awaiting;
   return (
-    <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: C.surface }]} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: bot.id } })}>
-      <View>
-        {bot.kind === 'room' ? <GroupFaces size={54} /> : <BotAvatar shape={bot.avatarShape} color={bot.avatarColor} size={54} />}
-        {bot.isPrimary && <View style={s.star}><Text style={s.starText}>★</Text></View>}
-      </View>
+    <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: C.surface }]} onPress={() => open(bot)}>
+      {bot.kind === 'room' ? <GroupFaces size={50} /> : <BotAvatar shape={bot.avatarShape} color={bot.avatarColor} size={50} />}
       <View style={s.rowText}>
         <View style={s.rowTop}>
-          <Text style={s.name} numberOfLines={1}>
-            {bot.name} <Text style={s.label}>{bot.label}</Text>
-          </Text>
+          <Text style={s.name} numberOfLines={1}>{bot.name}</Text>
           <Text style={s.time}>{shortTime(bot.lastActivityAt)}</Text>
         </View>
         <View style={s.rowTop}>
-          {waiting ? (
-            <Text style={[s.preview, { color: C.warn }]} numberOfLines={1}>Needs you · {live?.awaiting}</Text>
-          ) : working ? (
-            <Text style={[s.preview, { color: palette(bot.avatarColor).fill }]} numberOfLines={1}>{live?.activity ?? 'Working…'}</Text>
-          ) : (
-            <Text style={[s.preview, bot.unread > 0 && { color: C.text }]} numberOfLines={1}>{(bot.lastPreview ?? 'Say hi').replace(/\*\*/g, '')}</Text>
-          )}
-          {bot.unread > 0 && (
-            <View style={[s.badge, { backgroundColor: palette(bot.avatarColor).action }]}>
-              <Text style={s.badgeText}>{bot.unread}</Text>
-            </View>
-          )}
+          <Text
+            style={[s.preview, waiting ? { color: C.warn } : working ? { color: palette(bot.avatarColor).action } : bot.unread > 0 ? { color: C.text } : null]}
+            numberOfLines={1}
+          >
+            {waiting ? `Needs you · ${live?.awaiting}` : working ? live?.activity ?? 'Working…' : (bot.lastPreview ?? bot.label ?? 'Say hi').replace(/\*\*/g, '')}
+          </Text>
+          {bot.unread > 0 && <View style={s.badge}><Text style={s.badgeText}>{bot.unread}</Text></View>}
         </View>
       </View>
     </Pressable>
@@ -126,28 +151,31 @@ function BotRow({ bot, live }: { bot: Bot; live?: Live }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
-  title: { color: C.text, fontSize: 32, fontWeight: '700', letterSpacing: -0.5 },
-  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  roundBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
-  me: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
-  meText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, paddingHorizontal: 14, height: 42, borderRadius: 14, backgroundColor: C.surface },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 8 },
+  headerActions: { flexDirection: 'row', gap: 10 },
+  me: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  meText: { color: C.muted, fontWeight: '600', fontSize: 15 },
+  menu: { position: 'absolute', right: 18, top: 110, zIndex: 10, backgroundColor: C.bg, borderRadius: 18, paddingVertical: 6, minWidth: 210 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13 },
+  menuText: { color: C.text, fontSize: 16, fontWeight: '500' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 4, paddingHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: C.surface },
   searchInput: { flex: 1, color: C.text, fontSize: 16 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 12, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(143,89,249,0.14)' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.primary },
-  bannerText: { color: '#C9B3FF', fontSize: 14, fontWeight: '500', flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 12 },
-  rowText: { flex: 1, gap: 4 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, backgroundColor: '#F3EEFF' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
+  bannerText: { color: '#5B33C9', fontSize: 14, fontWeight: '500', flex: 1 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingTop: 18, paddingBottom: 14 },
+  topItem: { alignItems: 'center', width: '33%', gap: 8 },
+  topName: { color: C.muted, fontSize: 15 },
+  star: { position: 'absolute', right: 0, bottom: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: '#F59312', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: C.bg },
+  starText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  unreadDot: { position: 'absolute', right: 6, top: 6, width: 14, height: 14, borderRadius: 7, backgroundColor: C.danger, borderWidth: 2, borderColor: C.bg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 12 },
+  rowText: { flex: 1, gap: 3 },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   name: { color: C.text, fontSize: 17, fontWeight: '600', flexShrink: 1 },
-  label: { color: C.muted, fontSize: 15, fontWeight: '400' },
-  time: { color: C.faint, fontSize: 13 },
+  time: { color: C.muted, fontSize: 14 },
   preview: { color: C.muted, fontSize: 15, flex: 1 },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginLeft: 88 },
-  star: { position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: C.warn, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.bg },
-  starText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.primary },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   empty: { color: C.muted, textAlign: 'center', marginTop: 60, fontSize: 15 },
 });

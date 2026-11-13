@@ -7,6 +7,7 @@ import { crew, useCrew } from '../../data/store';
 import { api } from '../../data/api';
 import type { LibraryFile } from '../../data/types';
 import { Icon } from '../../ui/Icon';
+import { BackButton } from '../../ui/kit';
 import { Markdown } from '../../ui/Markdown';
 import { C } from '../../ui/theme';
 import { shortTime } from '../../ui/format';
@@ -51,7 +52,7 @@ export default function LibraryScreen() {
   return (
     <View style={s.screen}>
       <View style={[s.bar, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={back} hitSlop={12} style={{ width: 40 }}><Icon name="back" size={24} /></Pressable>
+        <BackButton onPress={back} />
         <Text style={s.title} numberOfLines={1}>{open ? open.split('/').pop() : `${bot?.name ?? ''} · Library`}</Text>
         <View style={{ width: 40 }} />
       </View>

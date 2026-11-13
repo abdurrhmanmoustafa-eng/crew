@@ -188,7 +188,7 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
       </View>
 
       <View style={s.captions}>
-        {error ? <Text style={[s.caption, { color: '#FF9DA0' }]}>{error}</Text> : last.map((c, i) => (
+        {error ? <Text style={[s.caption, { color: C.danger }]}>{error}</Text> : last.map((c, i) => (
           <Text key={`${captions.length}-${i}`} style={[s.caption, c.who === 'you' ? s.captionYou : null, i === 0 && last.length > 1 ? { opacity: 0.45 } : null]} numberOfLines={4}>
             {c.who === 'you' ? 'You: ' : ''}
             {c.text}
@@ -220,8 +220,8 @@ function upsertLast(c: Caption[], who: Caption['who'], text: string) {
 function Control({ icon, label, on, onPress }: { icon: 'mic' | 'micOff' | 'speaker'; label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable style={s.ctrlWrap} onPress={onPress} accessibilityLabel={label}>
-      <View style={[s.ctrl, on && { backgroundColor: '#fff' }]}>
-        <Icon name={icon} size={26} color={on ? '#111' : '#fff'} />
+      <View style={[s.ctrl, on && { backgroundColor: C.primary }]}>
+        <Icon name={icon} size={26} color={on ? '#fff' : C.text} />
       </View>
       <Text style={s.ctrlLabel}>{label}</Text>
     </Pressable>
@@ -268,22 +268,22 @@ function Orb({ bot, phase }: { bot: Bot; phase: Phase }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0B0D', alignItems: 'center' },
-  glow: { position: 'absolute', top: -200, width: 600, height: 600, borderRadius: 300, opacity: 0.12 },
+  screen: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center' },
+  glow: { position: 'absolute', top: -220, width: 620, height: 620, borderRadius: 310, opacity: 0.1 },
   top: { alignItems: 'center', gap: 6 },
-  name: { color: '#fff', fontSize: 30, fontWeight: '700' },
+  name: { color: C.text, fontSize: 30, fontWeight: '700' },
   sub: { color: C.muted, fontSize: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   orb: { width: 320, height: 320, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute' },
   captions: { minHeight: 140, width: '100%', paddingHorizontal: 28, justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 22 },
-  caption: { color: '#fff', fontSize: 19, lineHeight: 26, textAlign: 'center' },
-  captionYou: { color: '#B9B9C6' },
-  doneBtn: { marginTop: 6, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.12)' },
-  doneText: { color: '#fff', fontWeight: '600' },
+  caption: { color: C.text, fontSize: 19, lineHeight: 26, textAlign: 'center' },
+  captionYou: { color: C.muted },
+  doneBtn: { marginTop: 6, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 99, backgroundColor: C.surface },
+  doneText: { color: C.text, fontWeight: '600' },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', width: '100%' },
   ctrlWrap: { alignItems: 'center', gap: 8, width: 90 },
-  ctrl: { width: 66, height: 66, borderRadius: 33, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  ctrl: { width: 66, height: 66, borderRadius: 33, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   ctrlLabel: { color: C.muted, fontSize: 13 },
   end: { width: 78, height: 78, borderRadius: 39, backgroundColor: C.danger, alignItems: 'center', justifyContent: 'center' },
 });

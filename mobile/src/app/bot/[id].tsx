@@ -6,6 +6,7 @@ import { crew, useCrew } from '../../data/store';
 import type { BotDetails } from '../../data/types';
 import { BotAvatar } from '../../ui/BotAvatar';
 import { Icon } from '../../ui/Icon';
+import { BackButton } from '../../ui/kit';
 import { C, COLOR_ORDER, SHAPES, palette } from '../../ui/theme';
 import { shortTime } from '../../ui/format';
 import { NATURAL_VOICES, speakAsBot, stopSpeaking } from '../../data/voice';
@@ -49,7 +50,7 @@ export default function BotDetailsScreen() {
   return (
     <View style={s.screen}>
       <View style={[s.bar, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={s.back}><Icon name="back" size={24} /></Pressable>
+        <BackButton />
         <Text style={s.barTitle}>{isRoom ? 'Group' : 'Bot'} details</Text>
         <Pressable onPress={save} disabled={!dirty} hitSlop={10} style={{ width: 50, alignItems: 'flex-end' }}>
           <Text style={[s.saveText, !dirty && { opacity: 0.3 }]}>Save</Text>
@@ -85,7 +86,7 @@ export default function BotDetailsScreen() {
             </View>
             <View style={[s.grid, { marginTop: 10 }]}>
               {COLOR_ORDER.map((c) => (
-                <Pressable key={c} onPress={() => void crew.updateBot(bot.id, { avatarColor: c })} style={[s.swatchRing, bot.avatarColor === c && { borderColor: '#fff' }]}>
+                <Pressable key={c} onPress={() => void crew.updateBot(bot.id, { avatarColor: c })} style={[s.swatchRing, bot.avatarColor === c && { borderColor: C.faint }]}>
                   <View style={[s.swatch, { backgroundColor: palette(c).fill }]} />
                 </Pressable>
               ))}
@@ -111,7 +112,7 @@ export default function BotDetailsScreen() {
                           void speakAsBot(`Hi, I’m ${bot.name}. This is how I’ll sound on our calls.`, bot.id, { voice: v });
                         }}
                       >
-                        <Text style={[s.segText, on && { color: '#111' }]}>{v}</Text>
+                        <Text style={[s.segText, on && { color: '#fff' }]}>{v}</Text>
                       </Pressable>
                     );
                   })}
@@ -122,7 +123,7 @@ export default function BotDetailsScreen() {
             <View style={s.seg}>
               {SPEEDS.map((v) => (
                 <Pressable key={v} style={[s.segItem, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && s.segOn]} onPress={() => void crew.updateBot(bot.id, { voiceSpeed: v })}>
-                  <Text style={[s.segText, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && { color: '#111' }]}>{v}×</Text>
+                  <Text style={[s.segText, Math.abs((bot.voiceSpeed || 1) - v) < 0.01 && { color: '#fff' }]}>{v}×</Text>
                 </Pressable>
               ))}
             </View>
@@ -271,12 +272,12 @@ const s = StyleSheet.create({
   multi: { height: 110, paddingTop: 12, textAlignVertical: 'top' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { width: 56, height: 56, borderRadius: 14, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  tileOn: { borderColor: '#fff' },
+  tileOn: { borderColor: C.text },
   swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 30, height: 30, borderRadius: 15 },
   seg: { flexDirection: 'row', backgroundColor: C.surface2, borderRadius: 12, padding: 3, gap: 3 },
   segItem: { flex: 1, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: '#fff' },
+  segOn: { backgroundColor: C.primary },
   segText: { color: C.text, fontWeight: '600' },
   voiceChip: { paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
@@ -291,6 +292,6 @@ const s = StyleSheet.create({
   btnGhost: { backgroundColor: C.surface3 },
   btnGhostText: { color: C.text, fontWeight: '600' },
   btnText: { color: '#fff', fontWeight: '700' },
-  delete: { alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: 'rgba(229,72,77,0.12)' },
-  deleteText: { color: '#FF8A8E', fontSize: 16, fontWeight: '600' },
+  delete: { alignItems: 'center', paddingVertical: 15, borderRadius: 27, backgroundColor: '#FDECEC' },
+  deleteText: { color: C.danger, fontSize: 16, fontWeight: '600' },
 });

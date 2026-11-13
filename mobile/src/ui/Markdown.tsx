@@ -99,7 +99,7 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
             return (
               <View key={i} style={s.table}>
                 {b.rows.map((r, ri) => (
-                  <View key={ri} style={[s.tr, ri === 0 && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
+                  <View key={ri} style={[s.tr, ri === 0 && { backgroundColor: 'rgba(0,0,0,0.04)' }]}>
                     {r.map((cell, ci) => (
                       <Text key={ci} style={[base, s.td, { fontSize: size - 2 }, ri === 0 && { fontWeight: '700' }]}>{inline(cell, color, `t${i}${ri}${ci}`)}</Text>
                     ))}
@@ -127,9 +127,9 @@ export function Markdown({ text, color = C.text, size = 16 }: { text: string; co
 }
 
 const s = StyleSheet.create({
-  code: { fontFamily: 'monospace', backgroundColor: 'rgba(255,255,255,0.08)', fontSize: 14 },
-  codeBlock: { fontFamily: 'monospace', fontSize: 13, color: C.text, backgroundColor: '#0E0E11', borderRadius: 10, padding: 10 },
-  link: { color: '#8AB4FF', textDecorationLine: 'underline' },
+  code: { fontFamily: 'monospace', backgroundColor: 'rgba(0,0,0,0.06)', fontSize: 14 },
+  codeBlock: { fontFamily: 'monospace', fontSize: 13, color: C.text, backgroundColor: C.surface2, borderRadius: 12, padding: 12 },
+  link: { color: '#2563EB', textDecorationLine: 'underline' },
   table: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   td: { flex: 1, paddingHorizontal: 8, paddingVertical: 6 },

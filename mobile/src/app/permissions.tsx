@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew } from '../data/store';
 import type { Policy } from '../data/types';
-import { Icon } from '../ui/Icon';
+import { BackButton } from '../ui/kit';
 import { C } from '../ui/theme';
 
 const human = (slug: string) => {
@@ -23,7 +22,7 @@ export default function PermissionsScreen() {
   return (
     <View style={[s.screen, { paddingTop: insets.top + 6 }]}>
       <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 40 }}><Icon name="back" size={24} /></Pressable>
+        <BackButton />
         <Text style={s.title}>Permissions</Text>
         <View style={{ width: 40 }} />
       </View>

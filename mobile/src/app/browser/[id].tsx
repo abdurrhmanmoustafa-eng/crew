@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { api } from '../../data/api';
 import { crew, useCrew } from '../../data/store';
 import { Icon } from '../../ui/Icon';
+import { BackButton } from '../../ui/kit';
 import { C } from '../../ui/theme';
 
 // The Bot's browser screen is 1280x800; taps are scaled to it.
@@ -38,7 +39,7 @@ export default function BrowserScreen() {
   return (
     <View style={[s.screen, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 10 }]}>
       <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 40 }}><Icon name="back" size={24} /></Pressable>
+        <BackButton />
         <View style={{ flex: 1, alignItems: 'center' }}>
           <Text style={s.title}>{bot?.name}’s browser</Text>
           <Text style={s.sub}>{live?.isRunning ? live.activity : 'Idle'}</Text>
@@ -81,7 +82,7 @@ const s = StyleSheet.create({
   sub: { color: C.muted, fontSize: 13 },
   frame: { marginHorizontal: 10, aspectRatio: W / H, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
   hint: { color: C.faint, fontSize: 13, textAlign: 'center', paddingHorizontal: 20 },
-  note: { color: '#FF8A8E', fontSize: 13, textAlign: 'center' },
+  note: { color: C.danger, fontSize: 13, textAlign: 'center' },
   controls: { flexDirection: 'row', gap: 8, paddingHorizontal: 12 },
   ctrl: { flex: 1, height: 42, borderRadius: 12, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   ctrlText: { color: C.text, fontWeight: '600' },

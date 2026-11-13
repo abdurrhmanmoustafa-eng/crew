@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { ActivityIndicator, Alert, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { crew } from '../data/store';
 import type { Toolkit } from '../data/types';
 import { Icon } from '../ui/Icon';
-import { C } from '../ui/theme';
+import { RoundButton, SectionLabel, SheetHeader, SmallPill } from '../ui/kit';
+import { C, liftSmall } from '../ui/theme';
 
 const TINTS = ['#8F59F9', '#1E86FC', '#13B7A2', '#F59312', '#FB2B3E', '#14C16F', '#F93498'];
 
-/** Connect Apps: let your Bots use Gmail, Slack, Notion and hundreds more. */
+/** Connect your apps so Bots can use Gmail, Calendar, Slack, Notion and more. */
 export default function AppsScreen() {
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
+  const [onlyConnected, setOnlyConnected] = useState(false);
   const [apps, setApps] = useState<Toolkit[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -51,49 +52,55 @@ export default function AppsScreen() {
     }
   };
 
-  const sorted = (apps ?? []).slice().sort((a, b) => Number(!!b.connected) - Number(!!a.connected));
+  const connected = (apps ?? []).filter((a) => a.connected);
+  const others = (apps ?? []).filter((a) => !a.connected);
+  const sections = [
+    ...(connected.length ? [{ title: 'Connected', data: connected }] : []),
+    ...(!onlyConnected ? [{ title: q ? 'Results' : 'All apps', data: others }] : []),
+  ];
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 6 }]}>
-      <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 40 }}><Icon name="back" size={24} /></Pressable>
-        <Text style={s.title}>Connect apps</Text>
-        <View style={{ width: 40 }} />
-      </View>
-      <View style={s.search}>
-        <Icon name="search" size={18} color={C.faint} />
-        <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Search apps" placeholderTextColor={C.faint} autoCorrect={false} />
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <SheetHeader back title="Apps" />
+      <View style={s.searchRow}>
+        <View style={[s.search, liftSmall]}>
+          <Icon name="search" size={18} color={C.faint} />
+          <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Search apps" placeholderTextColor={C.faint} autoCorrect={false} />
+        </View>
+        <RoundButton icon="filter" label={onlyConnected ? 'Show all apps' : 'Show connected only'} onPress={() => setOnlyConnected((x) => !x)} dark={onlyConnected} />
       </View>
       {notice && <Text style={s.notice}>{notice}</Text>}
       {apps === null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={C.muted} />
       ) : (
-        <FlatList
-          data={sorted}
+        <SectionList
+          sections={sections}
           keyExtractor={(a) => a.slug}
-          contentContainerStyle={{ padding: 12, gap: 6, paddingBottom: insets.bottom + 30 }}
+          stickySectionHeadersEnabled={false}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: insets.bottom + 30 }}
+          renderSectionHeader={({ section }) => <SectionLabel title={section.title} />}
           renderItem={({ item: a, index }) => {
             const logo = crew.appLogo(a);
             return (
               <View style={s.row}>
-                {logo ? (
-                  <Image source={{ uri: logo }} style={s.logo} contentFit="contain" />
-                ) : (
-                  <View style={[s.logo, { backgroundColor: TINTS[index % TINTS.length], alignItems: 'center', justifyContent: 'center' }]}>
-                    <Text style={s.logoText}>{a.name[0]}</Text>
-                  </View>
-                )}
+                <View style={[s.logoBox, liftSmall]}>
+                  {logo ? (
+                    <Image source={{ uri: logo }} style={s.logo} contentFit="contain" />
+                  ) : (
+                    <View style={[s.logo, { backgroundColor: TINTS[index % TINTS.length], borderRadius: 8, alignItems: 'center', justifyContent: 'center' }]}>
+                      <Text style={s.logoText}>{a.name[0]}</Text>
+                    </View>
+                  )}
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.name}>{a.name}</Text>
-                  {!!a.description && <Text style={s.sub} numberOfLines={1}>{a.description}</Text>}
+                  {!!a.description && <Text style={s.sub} numberOfLines={2}>{a.description}</Text>}
                 </View>
-                <Pressable style={[s.btn, a.connected && s.btnOn]} disabled={busy === a.slug} onPress={() => void toggle(a)}>
-                  {busy === a.slug ? <ActivityIndicator size="small" color={C.text} /> : <Text style={[s.btnText, a.connected && { color: C.success }]}>{a.connected ? 'Connected' : 'Connect'}</Text>}
-                </Pressable>
+                <SmallPill title={a.connected ? 'Added' : 'Add'} on={a.connected} busy={busy === a.slug} onPress={() => void toggle(a)} />
               </View>
             );
           }}
-          ListEmptyComponent={<Text style={s.empty}>No apps match “{q}”.</Text>}
+          ListEmptyComponent={<Text style={s.empty}>{onlyConnected ? 'No apps connected yet.' : `No apps match “${q}”.`}</Text>}
         />
       )}
     </View>
@@ -101,19 +108,16 @@ export default function AppsScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 10 },
-  title: { color: C.text, fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, paddingHorizontal: 14, height: 42, borderRadius: 14, backgroundColor: C.surface },
+  screen: { flex: 1, backgroundColor: '#F6F6F7' },
+  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 18, alignItems: 'center' },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: C.bg },
   searchInput: { flex: 1, color: C.text, fontSize: 16 },
-  notice: { color: C.warn, fontSize: 14, lineHeight: 20, marginHorizontal: 16, marginTop: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: C.surface },
-  logo: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#fff' },
-  logoText: { color: '#fff', fontWeight: '800', fontSize: 18 },
-  name: { color: C.text, fontSize: 15, fontWeight: '600' },
-  sub: { color: C.muted, fontSize: 13, marginTop: 2 },
-  btn: { paddingHorizontal: 14, height: 34, borderRadius: 10, backgroundColor: C.surface3, alignItems: 'center', justifyContent: 'center', minWidth: 92 },
-  btnOn: { backgroundColor: 'rgba(20,193,111,0.14)' },
-  btnText: { color: C.text, fontWeight: '600', fontSize: 14 },
+  notice: { color: C.warn, fontSize: 14, lineHeight: 20, marginHorizontal: 22, marginTop: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11 },
+  logoBox: { width: 48, height: 48, borderRadius: 14, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 30, height: 30 },
+  logoText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  name: { color: C.text, fontSize: 17, fontWeight: '600' },
+  sub: { color: C.muted, fontSize: 14, lineHeight: 19, marginTop: 1 },
   empty: { color: C.muted, textAlign: 'center', marginTop: 40 },
 });

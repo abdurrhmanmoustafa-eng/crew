@@ -1,9 +1,9 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 // Simple line icons drawn for Crew (24x24 grid).
-export type IconName = 'plus' | 'search' | 'back' | 'phone' | 'phoneDown' | 'mic' | 'micOff' | 'send' | 'speaker' | 'settings' | 'check' | 'close' | 'sparkle' | 'globe' | 'clip' | 'users' | 'stop' | 'image' | 'file' | 'chevron' | 'trash' | 'play' | 'refresh' | 'apps';
+export type IconName = 'plus' | 'search' | 'back' | 'phone' | 'phoneDown' | 'mic' | 'micOff' | 'send' | 'speaker' | 'settings' | 'check' | 'close' | 'sparkle' | 'globe' | 'clip' | 'users' | 'stop' | 'image' | 'file' | 'chevron' | 'trash' | 'play' | 'refresh' | 'apps' | 'monitor' | 'filter';
 
-export function Icon({ name, size = 22, color = '#F2F2F5', strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+export function Icon({ name, size = 22, color = '#0B0B0D', strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -66,6 +66,13 @@ export function Icon({ name, size = 22, color = '#F2F2F5', strokeWidth = 2 }: { 
       {name === 'trash' && <Path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" {...p} />}
       {name === 'play' && <Path d="M8 5.5v13l10.5-6.5z" fill={color} stroke={color} strokeWidth={1} strokeLinejoin="round" />}
       {name === 'refresh' && <Path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" {...p} />}
+      {name === 'monitor' && (
+        <>
+          <Rect x="3.5" y="4.5" width="17" height="11.5" rx="2" {...p} />
+          <Path d="M12 16v4M8 20h8" {...p} />
+        </>
+      )}
+      {name === 'filter' && <Path d="M4.5 7h15M7.5 12h9M10.5 17h3" {...p} />}
       {name === 'apps' && (
         <>
           <Rect x="4" y="4" width="6.5" height="6.5" rx="1.8" {...p} />

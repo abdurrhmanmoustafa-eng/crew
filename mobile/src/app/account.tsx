@@ -69,8 +69,8 @@ export default function AccountScreen() {
         <View style={s.card}>
           <View style={s.rowBetween}>
             <Text style={s.item}>{mode === 'demo' ? 'Demo' : 'Your Crew'}</Text>
-            <View style={[s.pill, mode === 'server' && { backgroundColor: online ? 'rgba(20,193,111,0.16)' : 'rgba(229,72,77,0.16)' }]}>
-              <Text style={[s.pillText, mode === 'server' && { color: online ? C.success : '#FF8A8E' }]}>{mode === 'demo' ? 'Sample Bots' : online ? 'Connected' : 'Offline'}</Text>
+            <View style={[s.pill, mode === 'server' && { backgroundColor: online ? C.successBg : '#FDECEC' }]}>
+              <Text style={[s.pillText, mode === 'server' && { color: online ? C.success : C.danger }]}>{mode === 'demo' ? 'Sample Bots' : online ? 'Connected' : 'Offline'}</Text>
             </View>
           </View>
           <Text style={s.hint}>{mode === 'demo' ? 'Connect to Crew on your computer to use your real Bots.' : serverUrl?.replace(/^https?:\/\//, '')}</Text>
@@ -96,7 +96,7 @@ export default function AccountScreen() {
                     const on = check.times.includes(t);
                     return (
                       <Pressable key={t} style={[s.time, on && s.timeOn]} onPress={() => void updateCheck({ times: on ? check.times.filter((x) => x !== t) : [...check.times, t].sort() })}>
-                        <Text style={[s.timeText, on && { color: '#111' }]}>{fmt(t)}</Text>
+                        <Text style={[s.timeText, on && { color: '#fff' }]}>{fmt(t)}</Text>
                       </Pressable>
                     );
                   })}
@@ -148,13 +148,13 @@ const s = StyleSheet.create({
   meter: { height: 8, borderRadius: 4, backgroundColor: C.surface3, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: 4, backgroundColor: C.primary },
   hint: { color: C.muted, fontSize: 14, lineHeight: 19 },
-  pill: { backgroundColor: 'rgba(143,89,249,0.18)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
-  pillText: { color: '#C9B3FF', fontSize: 13, fontWeight: '600' },
+  pill: { backgroundColor: '#F3EEFF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
+  pillText: { color: '#5B33C9', fontSize: 13, fontWeight: '600' },
   linkBtn: { paddingTop: 4 },
   linkText: { color: C.primary, fontSize: 15, fontWeight: '600' },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   time: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, backgroundColor: C.surface2 },
-  timeOn: { backgroundColor: '#fff' },
+  timeOn: { backgroundColor: C.primary },
   timeText: { color: C.text, fontSize: 14, fontWeight: '500' },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
 });

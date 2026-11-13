@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +13,8 @@ import type { Attachment, Bot, Row } from '../../data/types';
 import { BotAvatar } from '../../ui/BotAvatar';
 import { Icon } from '../../ui/Icon';
 import { Markdown } from '../../ui/Markdown';
-import { C, palette } from '../../ui/theme';
+import { C, lift, palette } from '../../ui/theme';
+import { BackButton, RoundButton } from '../../ui/kit';
 
 const EMPTY: Row[] = [];
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -37,6 +38,7 @@ export default function ChatScreen() {
   const bot = useCrew((s) => s.bots.find((b) => b.id === id));
   const rows = useCrew((s) => s.rows[id] ?? EMPTY);
   const live = useCrew((s) => s.live[id]);
+  const mode = useCrew((s) => s.mode);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [menu, setMenu] = useState(false);
@@ -129,26 +131,27 @@ export default function ChatScreen() {
     <KeyboardAvoidingView style={st.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Header */}
       <View style={[st.header, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={st.headerBtn} accessibilityLabel="Back">
-          <Icon name="back" size={24} />
-        </Pressable>
-        <Pressable style={st.headerMain} onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })} accessibilityLabel={`${bot.name} details`}>
-          {isRoom ? <Icon name="users" size={30} color={C.muted} /> : <BotAvatar shape={bot.avatarShape} color={bot.avatarColor} size={38} />}
-          <View style={{ flex: 1 }}>
+        <BackButton />
+        <View style={st.pillWrap}>
+        <Pressable style={[st.namePill, lift]} onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })} accessibilityLabel={`${bot.name} details`}>
+          {isRoom ? <Icon name="users" size={22} color={C.text} /> : <BotAvatar shape={bot.avatarShape} color={bot.avatarColor} size={30} />}
+          <View style={{ flexShrink: 1 }}>
             <Text style={st.hName} numberOfLines={1}>{bot.name}</Text>
-            <Text style={[st.hSub, live?.isRunning && { color: p.fill }, live?.awaiting ? { color: C.warn } : null]} numberOfLines={1}>
-              {live?.awaiting ? `Needs you · ${live.awaiting}` : live?.isRunning ? live.activity ?? 'Working…' : bot.label || 'Tap for details'}
-            </Text>
+            {(live?.isRunning || live?.awaiting) && (
+              <Text style={[st.hSub, live?.awaiting ? { color: C.warn } : { color: p.action }]} numberOfLines={1}>
+                {live?.awaiting ? `Needs you · ${live.awaiting}` : live?.activity ?? 'Working…'}
+              </Text>
+            )}
           </View>
         </Pressable>
+        </View>
         {live?.isRunning ? (
-          <Pressable onPress={() => void crew.stop(bot.id)} hitSlop={10} style={[st.callBtn, { backgroundColor: C.surface3 }]} accessibilityLabel="Stop">
-            <Icon name="stop" size={18} color={C.text} />
-          </Pressable>
+          <RoundButton icon="stop" label="Stop" onPress={() => void crew.stop(bot.id)} />
         ) : !isRoom ? (
-          <Pressable onPress={() => router.push({ pathname: '/call/[id]', params: { id: bot.id } })} hitSlop={10} style={[st.callBtn, { backgroundColor: p.action }]} accessibilityLabel={`Call ${bot.name}`}>
-            <Icon name="phone" size={19} color="#fff" />
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {mode === 'server' && <RoundButton icon="monitor" label={`${bot.name}’s browser`} onPress={() => router.push({ pathname: '/browser/[id]', params: { id: bot.id } })} />}
+            <RoundButton icon="phone" label={`Call ${bot.name}`} onPress={() => router.push({ pathname: '/call/[id]', params: { id: bot.id } })} />
+          </View>
         ) : null}
       </View>
 
@@ -166,7 +169,12 @@ export default function ChatScreen() {
             <Text style={st.emptyText}>{isRoom ? 'Message the group' : `Say hi to ${bot.name}`}</Text>
           </View>
         )}
-        {rows.map((r) => <RowView key={r.seq} row={r} bot={bot} />)}
+        {rows.map((r, i) => (
+          <Fragment key={r.seq}>
+            {(i === 0 || r.createdAt - rows[i - 1].createdAt > 3600_000) && <Text style={st.when}>{dayTime(r.createdAt)}</Text>}
+            <RowView row={r} bot={bot} />
+          </Fragment>
+        ))}
         {live?.isRunning && !streaming && <Typing color={p.fill} />}
       </ScrollView>
 
@@ -192,35 +200,35 @@ export default function ChatScreen() {
       )}
 
       {/* Composer */}
-      <View style={[st.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Pressable style={[st.plus, menu && { backgroundColor: C.surface3 }]} hitSlop={8} onPress={() => setMenu((m) => !m)} accessibilityLabel="Add a photo or file">
-          <Icon name={menu ? 'close' : 'plus'} size={20} color={C.muted} />
-        </Pressable>
-        {rec === 'idle' ? (
-          <TextInput
-            style={st.input}
-            value={text}
-            onChangeText={setText}
-            placeholder={`Message ${bot.name}`}
-            placeholderTextColor={C.faint}
-            multiline
-            onFocus={() => setMenu(false)}
-          />
-        ) : (
-          <View style={[st.input, st.recording]}>
-            {rec === 'recording' ? <View style={st.recDot} /> : <ActivityIndicator size="small" color={C.muted} />}
-            <Text style={st.recText}>{rec === 'recording' ? 'Listening… tap ■ when done' : 'Turning your voice into text…'}</Text>
-          </View>
-        )}
-        {text.trim() || files.length ? (
-          <Pressable style={[st.send, { backgroundColor: p.action }, sending && { opacity: 0.5 }]} onPress={send} accessibilityLabel="Send">
-            <Icon name="send" size={18} color="#fff" />
-          </Pressable>
-        ) : (
-          <Pressable style={[st.mic, rec === 'recording' && { backgroundColor: C.danger }]} onPress={toggleRecording} disabled={rec === 'transcribing'} accessibilityLabel={rec === 'recording' ? 'Stop recording' : 'Voice message'}>
-            <Icon name={rec === 'recording' ? 'stop' : 'mic'} size={20} color={rec === 'recording' ? '#fff' : C.text} />
-          </Pressable>
-        )}
+      <View style={[st.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <RoundButton icon={menu ? 'close' : 'plus'} label="Add a photo or file" size={48} onPress={() => setMenu((m) => !m)} />
+        <View style={[st.inputPill, lift]}>
+          {rec === 'idle' ? (
+            <TextInput
+              style={st.input}
+              value={text}
+              onChangeText={setText}
+              placeholder={`Ask ${bot.name}`}
+              placeholderTextColor={C.faint}
+              multiline
+              onFocus={() => setMenu(false)}
+            />
+          ) : (
+            <View style={[st.input, st.recording]}>
+              {rec === 'recording' ? <View style={st.recDot} /> : <ActivityIndicator size="small" color={C.muted} />}
+              <Text style={st.recText}>{rec === 'recording' ? 'Listening… tap ■ when done' : 'Turning your voice into text…'}</Text>
+            </View>
+          )}
+          {text.trim() || files.length ? (
+            <Pressable style={[st.send, sending && { opacity: 0.5 }]} onPress={send} accessibilityLabel="Send">
+              <Icon name="send" size={17} color="#fff" />
+            </Pressable>
+          ) : (
+            <Pressable style={[st.mic, rec === 'recording' && { backgroundColor: C.danger }]} onPress={toggleRecording} disabled={rec === 'transcribing'} accessibilityLabel={rec === 'recording' ? 'Stop recording' : 'Voice message'}>
+              <Icon name={rec === 'recording' ? 'stop' : 'mic'} size={18} color={rec === 'recording' ? '#fff' : C.muted} />
+            </Pressable>
+          )}
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -239,7 +247,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
     return (
       <View style={st.userWrap}>
         {b.from && <Text style={st.from}>{b.from.kind === 'voice' ? 'From a voice call' : `From ${b.from.name}`}</Text>}
-        <View style={[st.userBubble, { backgroundColor: p.bubble }]}>
+        <View style={st.userBubble}>
           {b.attachments?.map((a, i) => (
             <View key={i} style={st.attach}><Icon name={a.mime.startsWith('image/') ? 'image' : 'file'} size={14} color="#fff" /><Text style={st.attachText} numberOfLines={1}>{a.name}</Text></View>
           ))}
@@ -279,7 +287,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
             <Pressable style={[st.cardBtn, st.cardGhost]} disabled={busy} onPress={() => act(() => crew.decide(bot.id, row, 'deny'))}><Text style={st.cardGhostText}>Deny</Text></Pressable>
             <Pressable style={[st.cardBtn, st.cardGhost]} disabled={busy} onPress={() => act(() => crew.decide(bot.id, row, 'always'))}><Text style={st.cardGhostText}>Always</Text></Pressable>
             <Pressable
-              style={[st.cardBtn, { backgroundColor: p.action }]}
+              style={[st.cardBtn, st.cardPrimary]}
               disabled={busy}
               onPress={() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); void act(() => crew.decide(bot.id, row, 'allow')); }}
             >
@@ -301,7 +309,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
         ) : (
           <View style={st.options}>
             {b.options.map((o) => (
-              <Pressable key={o} style={[st.option, { borderColor: p.action }]} disabled={busy} onPress={() => act(() => crew.answer(bot.id, row, o))}>
+              <Pressable key={o} style={st.option} disabled={busy} onPress={() => act(() => crew.answer(bot.id, row, o))}>
                 <Text style={st.optionText}>{o}</Text>
               </Pressable>
             ))}
@@ -322,7 +330,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
           <View style={st.cardBtns}>
             <Pressable style={[st.cardBtn, st.cardGhost]} onPress={() => act(() => crew.dismiss(bot.id, row))}><Text style={st.cardGhostText}>Not now</Text></Pressable>
             <Pressable
-              style={[st.cardBtn, { backgroundColor: p.action }]}
+              style={[st.cardBtn, st.cardPrimary]}
               disabled={busy}
               onPress={() => act(async () => { const url = await crew.connectApp(b.toolkit); if (url) await WebBrowser.openBrowserAsync(url); crew.refresh(); })}
             >
@@ -343,14 +351,14 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
         {!done && (
           <View style={st.cardBtns}>
             <Pressable style={[st.cardBtn, st.cardGhost]} disabled={busy} onPress={() => act(() => crew.decide(bot.id, row, 'deny'))}><Text style={st.cardGhostText}>Discard</Text></Pressable>
-            <Pressable style={[st.cardBtn, { backgroundColor: p.action }]} disabled={busy} onPress={() => act(() => crew.decide(bot.id, row, 'allow'))}><Text style={st.cardPrimaryText}>Send</Text></Pressable>
+            <Pressable style={[st.cardBtn, st.cardPrimary]} disabled={busy} onPress={() => act(() => crew.decide(bot.id, row, 'allow'))}><Text style={st.cardPrimaryText}>Send</Text></Pressable>
           </View>
         )}
       </View>
     );
   }
   if (b.type === 'event') return <Text style={st.event}>{b.text}</Text>;
-  if (b.type === 'notice') return <Text style={[st.notice, b.tone === 'error' && { color: '#FF8A8E' }, b.tone === 'warn' && { color: C.warn }]}>{b.text}</Text>;
+  if (b.type === 'notice') return <Text style={[st.notice, b.tone === 'error' && { color: C.danger }, b.tone === 'warn' && { color: C.warn }]}>{b.text}</Text>;
   return null;
 }
 
@@ -366,58 +374,71 @@ function Typing({ color }: { color: string }) {
   );
 }
 
+/** "Today 8:00 AM", "Yesterday 4:12 PM", "Mon 9:30 AM", "Nov 3 9:30 AM" */
+function dayTime(ts: number): string {
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const today = new Date();
+  const days = Math.floor((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400_000);
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  if (days < 7) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${time}`;
+}
+
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border, backgroundColor: C.bg },
-  headerBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hName: { color: C.text, fontSize: 17, fontWeight: '600' },
-  hSub: { color: C.muted, fontSize: 13 },
-  callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: 14, gap: 10, paddingBottom: 20 },
-  empty: { alignItems: 'center', marginTop: 80, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: C.bg },
+  pillWrap: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  namePill: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 44, paddingLeft: 7, paddingRight: 16, borderRadius: 22, backgroundColor: C.bg, maxWidth: '100%' },
+  hName: { color: C.text, fontSize: 16, fontWeight: '600' },
+  hSub: { fontSize: 12, marginTop: -1 },
+  list: { paddingHorizontal: 16, paddingTop: 6, gap: 8, paddingBottom: 20 },
+  when: { color: C.faint, fontSize: 13, textAlign: 'center', marginTop: 10, marginBottom: 4 },
+  empty: { alignItems: 'center', marginTop: 90, gap: 12 },
   emptyText: { color: C.muted, fontSize: 16 },
-  from: { color: C.faint, fontSize: 12, marginBottom: 3, marginHorizontal: 6 },
+  from: { color: C.faint, fontSize: 12, marginBottom: 3, marginHorizontal: 8 },
   userWrap: { alignItems: 'flex-end' },
-  userBubble: { maxWidth: '82%', borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10, gap: 6 },
+  userBubble: { maxWidth: '82%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, gap: 6, backgroundColor: C.primary },
   userText: { color: '#fff', fontSize: 16, lineHeight: 22 },
-  attach: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6 },
   attachText: { color: '#fff', fontSize: 13, flexShrink: 1 },
   botWrap: { alignItems: 'flex-start' },
-  botBubble: { maxWidth: '88%', borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: C.surface2 },
+  botBubble: { maxWidth: '86%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: C.surface },
   botText: { color: C.text, fontSize: 15, lineHeight: 21 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
   stepDot: { width: 7, height: 7, borderRadius: 4 },
   stepText: { color: C.muted, fontSize: 14, flex: 1 },
-  card: { backgroundColor: C.surface, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4 },
+  card: { backgroundColor: C.bg, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4, boxShadow: '0px 2px 10px rgba(0,0,0,0.05)' },
   cardKicker: { color: C.warn, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   cardTitle: { color: C.text, fontSize: 17, fontWeight: '600' },
   cardDetail: { color: C.muted, fontSize: 14, lineHeight: 19 },
   cardBtns: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  cardBtn: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  cardGhost: { backgroundColor: C.surface3 },
+  cardBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cardPrimary: { backgroundColor: C.primary },
+  cardGhost: { backgroundColor: C.surface },
   cardGhostText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  cardPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  cardPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   options: { gap: 8, marginTop: 10 },
-  option: { borderWidth: 1.5, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14 },
+  option: { borderRadius: 22, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: C.surface },
   optionText: { color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { alignItems: 'center', paddingVertical: 6 },
   skipText: { color: C.faint, fontSize: 14 },
-  draft: { backgroundColor: C.surface2, borderRadius: 12, padding: 12, marginTop: 6 },
+  draft: { backgroundColor: C.surface, borderRadius: 16, padding: 12, marginTop: 6 },
   event: { color: C.faint, fontSize: 13, textAlign: 'center', paddingHorizontal: 20 },
   notice: { color: C.muted, fontSize: 13, textAlign: 'center', paddingHorizontal: 20 },
-  pending: { maxHeight: 44, flexGrow: 0, marginBottom: 6 },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.surface2, borderRadius: 10, paddingHorizontal: 10, height: 36, maxWidth: 220 },
+  pending: { maxHeight: 46, flexGrow: 0, marginBottom: 6 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.surface, borderRadius: 18, paddingHorizontal: 12, height: 38, maxWidth: 230 },
   fileChipText: { color: C.text, fontSize: 13, flexShrink: 1 },
-  menu: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingBottom: 8 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface2, paddingHorizontal: 16, height: 44, borderRadius: 14 },
+  menu: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingBottom: 10 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface, paddingHorizontal: 18, height: 46, borderRadius: 23 },
   menuText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border, backgroundColor: C.bg },
-  plus: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, backgroundColor: C.surface, color: C.text, fontSize: 16, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 14, paddingTop: 8, backgroundColor: C.bg },
+  inputPill: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, borderRadius: 24, backgroundColor: C.bg, paddingLeft: 6, paddingRight: 5, paddingVertical: 4 },
+  input: { flex: 1, minHeight: 40, maxHeight: 120, color: C.text, fontSize: 16, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10 },
   recording: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger },
   recText: { color: C.muted, fontSize: 15 },
-  send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  mic: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: C.primary, marginBottom: 1 },
+  mic: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
 });

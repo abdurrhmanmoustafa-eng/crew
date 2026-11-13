@@ -12,14 +12,14 @@ export default function RootLayout() {
   if (mode === 'loading')
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <StatusBar style="light" />
-        <ActivityIndicator color={C.primary} />
+        <StatusBar style="dark" />
+        <ActivityIndicator color={C.muted} />
       </View>
     );
 
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
