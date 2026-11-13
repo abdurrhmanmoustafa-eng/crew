@@ -51,13 +51,12 @@ app.route('/api', configApi);
 const webDist = process.env.CREW_WEB_DIST ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 if (fs.existsSync(webDist)) {
   // The public landing page. In the cloud, logged-out visitors to "/" see it; the app itself is also at /app.
+  // Looked up on each visit, so a rebuild of the web app is picked up without restarting the server.
   const landing = path.join(webDist, 'landing.html');
-  if (fs.existsSync(landing)) {
-    const page = (c: Context) => c.html(fs.readFileSync(landing, 'utf8'));
-    app.get('/welcome', page);
-    app.get('/landing.html', page);
-    if (env.cloud) app.get('/', (c, next) => (userFromRequest(c) ? next() : page(c)));
-  }
+  const page = async (c: Context, next: () => Promise<void>) => (fs.existsSync(landing) ? c.html(fs.readFileSync(landing, 'utf8')) : next());
+  app.get('/welcome', page);
+  app.get('/landing.html', page);
+  if (env.cloud) app.get('/', (c, next) => (userFromRequest(c) ? next() : page(c, next)));
   app.use('/*', serveStatic({ root: path.relative(process.cwd(), webDist) }));
   app.get('*', (c) => c.html(fs.readFileSync(path.join(webDist, 'index.html'), 'utf8')));
 }
