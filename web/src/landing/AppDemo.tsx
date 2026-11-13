@@ -45,7 +45,27 @@ const BOTS: DemoBot[] = [
       text: `Finished “${clip(q)}”. Three versions are in your Figma file and the PNGs are in Drive. My favorite is the second one.`,
     }),
   },
+  {
+    id: 'atlas', name: 'Atlas', shape: 'pod', color: 'violet', job: 'Chief of staff',
+    suggestions: ['What’s on my plate today?', 'Move my 3pm to tomorrow'],
+    reply: (q) => ({
+      steps: ['Checked your calendar', 'Read your open tasks', /move|resched/i.test(q) ? 'Rescheduled and told everyone' : 'Ranked them by deadline'],
+      text: /move|resched/i.test(q)
+        ? 'Moved it to tomorrow at 3pm. Everyone accepted, and I updated the prep doc link in the invite.'
+        : 'You have 3 meetings and 2 things due: the board deck (noon) and Dana’s contract. I drafted notes for the 10am.',
+    }),
+  },
+  {
+    id: 'quill', name: 'Quill', shape: 'pill', color: 'magenta', job: 'Writing',
+    suggestions: ['Write a launch post for our new plan', 'Turn my notes into a blog draft'],
+    reply: (q) => ({
+      steps: ['Read your notes and past posts', 'Wrote a first draft', 'Matched your tone'],
+      text: `Draft’s ready for “${clip(q)}”. It’s 320 words, in your usual voice, saved in Google Docs. Want a shorter version for social?`,
+    }),
+  },
 ];
+
+const PINNED = 3; // the first Bots show as big tiles at the top of the list, like the app
 
 const START: Record<string, Msg[]> = {
   scout: [
@@ -55,6 +75,8 @@ const START: Record<string, Msg[]> = {
   inbox: [{ id: 1, from: 'bot', text: 'Morning! I archived 31 newsletters and drafted 6 replies for you to check.' }],
   ledger: [{ id: 1, from: 'bot', text: 'Invoices are reconciled for October. Everything matches.' }],
   pixel: [],
+  atlas: [{ id: 1, from: 'bot', text: 'Good morning! Your day is planned. Two things need you before noon.' }],
+  quill: [{ id: 1, from: 'bot', text: 'Your newsletter draft is ready for review.' }],
 };
 
 const clip = (s: string) => (s.length > 48 ? `${s.slice(0, 46).trim()}…` : s);
@@ -115,7 +137,20 @@ export function AppDemo() {
             <Search size={15} />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Bots" aria-label="Search Bots" />
           </label>
-          {shown.map((b) => (
+          {!query && (
+            <div className="lp-tiles">
+              {BOTS.slice(0, PINNED).map((b) => (
+                <button key={b.id} type="button" className={`lp-tile${b.id === active ? ' is-on' : ''}`} onClick={() => setActive(b.id)}>
+                  <span className="lp-pbot__av">
+                    <BotAvatar shape={b.shape} color={b.color} size={52} mood={busy[b.id] ? 'working' : 'idle'} />
+                    {busy[b.id] && <span className="lp-dot" />}
+                  </span>
+                  <small>{b.name}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {(query ? shown : shown.slice(PINNED)).map((b) => (
             <button key={b.id} type="button" className={`lp-pbot${b.id === active ? ' is-on' : ''}`} onClick={() => setActive(b.id)}>
               <span className="lp-pbot__av">
                 <BotAvatar shape={b.shape} color={b.color} size={34} mood={busy[b.id] ? 'working' : 'idle'} />

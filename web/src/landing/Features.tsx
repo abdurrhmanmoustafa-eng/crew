@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CalendarClock, Check, Lock, Mic, Monitor, Moon, Phone, PhoneCall, Plug, Sparkles, Sun, Users, Brain } from 'lucide-react';
+import { Brain, CalendarClock, Check, Lock, Mic, Monitor, Moon, Phone, PhoneCall, Plug, Sparkles, Sun, Users } from 'lucide-react';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { useInView, useStep } from './hooks';
 
@@ -7,18 +7,17 @@ import { useInView, useStep } from './hooks';
 
 export const logo = (f: string) => `/apps/${f}`;
 
-function Row({ id, icon, kicker, title, text, points, flip, children }: { id?: string; icon: ReactNode; kicker: string; title: string; text: string; points: string[]; flip?: boolean; children: (active: boolean) => ReactNode }) {
-  const [ref, inView] = useInView<HTMLDivElement>(0.35);
+/** One card in the feature grid: a title, a line of text, and a live picture that plays while visible. */
+function Card({ icon, title, text, tall, children }: { icon: ReactNode; title: string; text: string; tall?: boolean; children: (active: boolean) => ReactNode }) {
+  const [ref, inView] = useInView<HTMLDivElement>(0.3);
   return (
-    <div id={id} ref={ref} className={`lp-feat${flip ? ' is-flip' : ''}${inView ? ' is-in' : ''}`}>
-      <div className="lp-feat__copy">
-        <span className="lp-kicker">{icon}{kicker}</span>
-        <h3>{title}</h3>
+    <article ref={ref} className={`lp-card${tall ? ' lp-card--tall' : ''}${inView ? ' is-in' : ''}`}>
+      <div className="lp-card__copy">
+        <h3><span className="lp-card__icon">{icon}</span>{title}</h3>
         <p>{text}</p>
-        <ul>{points.map((p) => <li key={p}><Check size={16} /> {p}</li>)}</ul>
       </div>
-      <div className="lp-feat__stage">{children(inView)}</div>
-    </div>
+      <div className="lp-card__stage">{children(inView)}</div>
+    </article>
   );
 }
 
@@ -235,27 +234,29 @@ export function Features() {
   return (
     <section className="lp-section" id="features">
       <div className="lp-wrap">
-        <h2>Not a chatbot. A teammate.</h2>
-        <p className="lp-sub">Bots don’t just answer questions. They take a job and see it through.</p>
-        <div className="lp-feats">
-          <Row icon={<Monitor size={15} />} kicker="Real computer" title="Every Bot has its own computer" text="Bots browse, click, type and read pages like a person would. Watch live, or take over any time." points={['Its own browser and desktop', 'Watch live from any device', 'Asks before anything it can’t undo']}>
-            {(on) => <ComputerPreview on={on} />}
-          </Row>
-          <Row flip icon={<Plug size={15} />} kicker="Your apps" title="Works inside the apps you use" text="Connect Gmail, Slack, Notion, GitHub and hundreds more. Bots read, draft and act where your work already lives." points={['Hundreds of apps, secure sign-in', 'Disconnect anything in one click', 'Bots only touch what you allow']}>
-            {(on) => <AppsPreview on={on} />}
-          </Row>
-          <Row icon={<PhoneCall size={15} />} kicker="Calls" title="Your Bots can call you" text="Talk to a Bot like a teammate. It rings your phone when something needs you, and you can call it from anywhere." points={['Natural voices, both ways', 'Hands-free while you walk or drive', 'Rings only when it matters']}>
-            {(on) => <CallPreview on={on} />}
-          </Row>
-          <Row flip icon={<CalendarClock size={15} />} kicker="Always on" title="Works while you sleep" text="Set check-ins and schedules. Bots keep going day and night and have it all done by morning." points={['Daily, weekly or custom schedules', 'Morning briefs of what got done', 'Runs even when your laptop is closed']}>
+        <div className="lp-head">
+          <h2>Everything a great teammate does</h2>
+          <p className="lp-sub">Give every Bot its own job, and add another when there’s more to do. They work side by side, pass work to each other, and never clock out.</p>
+        </div>
+        <div className="lp-bento">
+          <Card icon={<CalendarClock size={16} />} title="Bots keep going without you" text="Set check-ins and schedules. Bots spot what needs doing and have it handled by morning.">
             {(on) => <AlwaysOnPreview on={on} />}
-          </Row>
-          <Row icon={<Users size={15} />} kicker="Teamwork" title="Bots work together" text="Put Bots in a group chat. A researcher, an analyst and a writer split a job and hand work to each other." points={['Group chats with any Bots', 'They share notes and files', 'You step in only when needed']}>
+          </Card>
+          <Card icon={<Monitor size={16} />} title="Every Bot gets its own computer" text="Bots browse, click and type in their own browser, just like you would. Watch live or take over.">
+            {(on) => <ComputerPreview on={on} />}
+          </Card>
+          <Card icon={<Plug size={16} />} title="Plugged into your apps" text="Connect Gmail, Slack, Notion, GitHub and hundreds more, and Bots work right where your work lives.">
+            {(on) => <AppsPreview on={on} />}
+          </Card>
+          <Card icon={<PhoneCall size={16} />} title="Call your Bots, or let them call you" text="Talk hands-free in a natural voice. A Bot rings your phone when it needs a decision.">
+            {(on) => <CallPreview on={on} />}
+          </Card>
+          <Card icon={<Users size={16} />} title="Bots work as a team" text="Put Bots in a group chat. They share notes, split the job and hand off to each other.">
             {(on) => <TeamPreview on={on} />}
-          </Row>
-          <Row flip icon={<Sparkles size={15} />} kicker="Memory" title="Learns how you work" text="Bots remember your preferences, people and files, so every task goes a little smoother than the last." points={['Remembers what you tell it', 'Picks up habits from feedback', 'See and edit its memory any time']}>
+          </Card>
+          <Card icon={<Sparkles size={16} />} title="They get better every week" text="Bots remember your preferences, people and feedback, and use them without being told.">
             {(on) => <MemoryPreview on={on} />}
-          </Row>
+          </Card>
         </div>
       </div>
     </section>
