@@ -169,6 +169,8 @@ export const useStore = create<State>((set, get) => ({
         return;
       case 'bot': {
         const exists = s.bots.some((b) => b.id === ev.bot.id);
+        const before = s.bots.find((b) => b.id === ev.bot.id)?.unread ?? 0;
+        if (ev.bot.unread > before) notifyBot(ev.bot, ev.bot.id !== s.selectedBotId || document.visibilityState !== 'visible');
         // Opening a bot marks it read; keep the open bot at 0 unread.
         if (ev.bot.id === s.selectedBotId && ev.bot.unread > 0 && document.visibilityState === 'visible') api.markRead(ev.bot.id).catch(() => {});
         set((st) => ({ bots: exists ? st.bots.map((b) => (b.id === ev.bot.id ? ev.bot : b)) : [...st.bots, ev.bot] }));
@@ -210,4 +212,16 @@ export const displayName = (b: Pick<Bot, 'name' | 'label'>) => (b.label ? `${b.n
 
 export function useSelectedBot(): Bot | undefined {
   return useStore((s) => s.bots.find((b) => b.id === s.selectedBotId));
+}
+
+/** Desktop notification for a new Bot message (when switched on in Settings and allowed by the system). */
+function notifyBot(bot: { id: string; name: string; lastPreview?: string | null }, away: boolean) {
+  try {
+    const on = (JSON.parse(localStorage.getItem('crew.prefs') ?? '{}') as { notifications?: boolean }).notifications;
+    if (!on || !away || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const n = new Notification(bot.name, { body: String(bot.lastPreview ?? 'New message').replace(/\*\*/g, '').slice(0, 180), tag: `crew-${bot.id}` });
+    n.onclick = () => { window.focus(); useStore.getState().selectBot(bot.id); n.close(); };
+  } catch {
+    /* notifications are optional */
+  }
 }

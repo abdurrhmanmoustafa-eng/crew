@@ -101,7 +101,85 @@ function GeneralSection() {
         </div>
         <div className="cfg-field__hint">System follows your device’s light or dark setting.</div>
       </section>
+      <ChatPrefs />
+      <NotificationPrefs />
     </>
+  );
+}
+
+function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="theme-switch theme-switch--wide" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={`theme-switch__opt${value === v ? ' is-on' : ''}`} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChatPrefs() {
+  const prefs = useConfigUI((s) => s.prefs);
+  const setPref = useConfigUI((s) => s.setPref);
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">Chat</div>
+      <div className="cfg-card">
+        <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">Text size</div>
+            <div className="cfg-row__sub">How big messages look in chats.</div>
+          </div>
+          <Segmented label="Text size" value={prefs.textSize} options={[['small', 'Small'], ['default', 'Default'], ['large', 'Large']]} onChange={(v) => setPref('textSize', v)} />
+        </div>
+        <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">Show work steps</div>
+            <div className="cfg-row__sub">See what a Bot does while it works, like “Searched the web”.</div>
+          </div>
+          <Switch on={prefs.showSteps} onChange={(v) => setPref('showSteps', v)} label="Show work steps" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function NotificationPrefs() {
+  const on = useConfigUI((s) => s.prefs.notifications);
+  const setPref = useConfigUI((s) => s.setPref);
+  const supported = typeof Notification !== 'undefined';
+  const [blocked, setBlocked] = useState(supported && Notification.permission === 'denied');
+  const toggle = async (v: boolean) => {
+    if (v && supported && Notification.permission !== 'granted') {
+      const r = await Notification.requestPermission();
+      if (r !== 'granted') { setBlocked(r === 'denied'); return; }
+    }
+    setPref('notifications', v);
+  };
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">Notifications</div>
+      <div className="cfg-card">
+        <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">Bot messages</div>
+            <div className="cfg-row__sub">
+              {!supported ? 'Not available here.' : blocked ? 'Notifications are blocked for Crew in your system settings.' : 'Get a desktop notification when a Bot replies and you’re not looking at its chat.'}
+            </div>
+          </div>
+          <Switch on={on && !blocked} onChange={(v) => void toggle(v)} label="Bot message notifications" disabled={!supported || blocked} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`cfg-switch${on ? ' is-on' : ''}`} onClick={() => onChange(!on)}>
+      <span className="cfg-switch__knob" />
+    </button>
   );
 }
 

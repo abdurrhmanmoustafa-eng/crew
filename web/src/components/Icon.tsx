@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Settings,
   Share,
   Square,
   Star,
@@ -37,7 +38,7 @@ export type IconName =
   | 'apps' | 'arrow_down' | 'chat_filled' | 'check' | 'chev_down' | 'chev_right' | 'clock' | 'close'
   | 'composer_plus' | 'copy' | 'edit' | 'file' | 'mic' | 'paperclip' | 'plus' | 'record' | 'save'
   | 'search' | 'share' | 'sidebar' | 'slack' | 'star' | 'voice_a' | 'voice_b'
-  | 'arrow_up' | 'stop' | 'more' | 'monitor' | 'refresh';
+  | 'arrow_up' | 'stop' | 'more' | 'monitor' | 'refresh' | 'settings';
 
 /** Each icon, and whether it reads better filled (solid glyphs at small sizes). */
 const ICONS: Record<IconName, { icon: LucideIcon; filled?: boolean; stroke?: number }> = {
@@ -61,6 +62,7 @@ const ICONS: Record<IconName, { icon: LucideIcon; filled?: boolean; stroke?: num
   plus: { icon: Plus },
   record: { icon: CircleDot },
   refresh: { icon: RefreshCw },
+  settings: { icon: Settings },
   save: { icon: Save },
   search: { icon: Search },
   share: { icon: Share },

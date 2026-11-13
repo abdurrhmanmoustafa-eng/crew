@@ -7,12 +7,16 @@ import { useStore } from './store';
 export type Theme = 'system' | 'light' | 'dark';
 export type BotSettingsTab = 'general' | 'skills' | 'memories' | 'routines';
 export type AppSection = 'general' | 'keys' | 'computer' | 'permissions' | 'apps' | 'account';
+export type TextSize = 'small' | 'default' | 'large';
+/** App preferences on this computer (saved in the browser/app storage, applied right away). */
+export type Prefs = { textSize: TextSize; showSteps: boolean; notifications: boolean };
 
 interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;
   appSettings: AppSection | null;
   view: 'chat' | 'tasks';
   theme: Theme;
+  prefs: Prefs;
   /** Bumped by server events (tasks, memories) so open views refetch. Keys: 'tasks', 'memories:<botId>'. */
   versions: Record<string, number>;
   openBotSettings(botId: string, tab?: BotSettingsTab): void;
@@ -21,6 +25,7 @@ interface ConfigUI {
   closeAppSettings(): void;
   setView(v: 'chat' | 'tasks'): void;
   setTheme(t: Theme): void;
+  setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void;
   bump(key: string): void;
 }
 
@@ -28,6 +33,17 @@ const LS_THEME = 'crew.theme';
 const readTheme = (): Theme => {
   try { const t = localStorage.getItem(LS_THEME); return t === 'light' || t === 'dark' ? t : 'system'; } catch { return 'system'; }
 };
+
+const LS_PREFS = 'crew.prefs';
+const DEFAULT_PREFS: Prefs = { textSize: 'default', showSteps: true, notifications: false };
+const readPrefs = (): Prefs => {
+  try { return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(LS_PREFS) ?? '{}') as Partial<Prefs>) }; } catch { return DEFAULT_PREFS; }
+};
+/** Text size and work steps are applied as attributes on <html>; the CSS does the rest. */
+export function applyPrefs(p: Prefs) {
+  document.documentElement.dataset.text = p.textSize;
+  document.documentElement.dataset.steps = p.showSteps ? 'show' : 'hide';
+}
 
 const darkQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -42,6 +58,7 @@ export const useConfigUI = create<ConfigUI>((set, get) => ({
   appSettings: null,
   view: 'chat',
   theme: readTheme(),
+  prefs: readPrefs(),
   versions: {},
   openBotSettings: (botId, tab = 'general') => set({ botSettings: { botId, tab } }),
   closeBotSettings: () => set({ botSettings: null }),
@@ -53,11 +70,18 @@ export const useConfigUI = create<ConfigUI>((set, get) => ({
     applyTheme(theme);
     set({ theme });
   },
+  setPref: (key, value) => {
+    const prefs = { ...get().prefs, [key]: value };
+    try { localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); } catch { /* ignore */ }
+    applyPrefs(prefs);
+    set({ prefs });
+  },
   bump: (key) => set({ versions: { ...get().versions, [key]: (get().versions[key] ?? 0) + 1 } }),
 }));
 
 // Apply the saved theme as early as possible, and follow the OS while on "system".
 applyTheme(readTheme());
+applyPrefs(readPrefs());
 darkQuery?.addEventListener?.('change', () => { if (useConfigUI.getState().theme === 'system') applyTheme('system'); });
 
 // store.ts forwards events it doesn't handle itself as a DOM event.

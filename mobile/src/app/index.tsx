@@ -48,6 +48,7 @@ export default function BotsScreen() {
           <Text style={s.meText}>{(user.name || 'Y').slice(0, 2).toUpperCase()}</Text>
         </Pressable>
         <View style={s.headerActions}>
+          <RoundButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
           <RoundButton icon={searching ? 'close' : 'search'} label="Search" onPress={() => { setSearching((x) => !x); setQ(''); }} />
           <RoundButton icon="plus" label="New" onPress={() => setMenu((m) => !m)} />
         </View>

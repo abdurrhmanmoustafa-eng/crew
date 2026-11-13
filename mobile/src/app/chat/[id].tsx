@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
+import { haptic, textScale, usePrefs } from '../../data/prefs';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as WebBrowser from 'expo-web-browser';
@@ -60,7 +60,7 @@ export default function ChatScreen() {
 
   const send = async () => {
     if ((!text.trim() && !files.length) || sending) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    haptic.light();
     const t = text;
     const f = files;
     setText('');
@@ -122,7 +122,7 @@ export default function ChatScreen() {
     await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptic.medium();
     setRec('recording');
   };
 
@@ -237,6 +237,8 @@ export default function ChatScreen() {
 
 function RowView({ row, bot }: { row: Row; bot: Bot }) {
   const { C, s: st } = useTheme(makeStyles);
+  const prefs = usePrefs();
+  const k = textScale(prefs.textSize);
   const b = row.body;
   const p = palette(bot.avatarColor);
   const [busy, setBusy] = useState(false);
@@ -253,7 +255,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
           {b.attachments?.map((a, i) => (
             <View key={i} style={st.attach}><Icon name={a.mime.startsWith('image/') ? 'image' : 'file'} size={14} color={C.onPrimary} /><Text style={st.attachText} numberOfLines={1}>{a.name}</Text></View>
           ))}
-          <Text style={st.userText}>{b.text}</Text>
+          <Text style={[st.userText, { fontSize: 16 * k, lineHeight: 22 * k }]}>{b.text}</Text>
         </View>
       </View>
     );
@@ -261,9 +263,10 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
     return (
       <View style={st.botWrap}>
         {b.from && <Text style={st.from}>{b.from.name}</Text>}
-        <View style={st.botBubble}><Markdown text={b.text || ' '} /></View>
+        <View style={st.botBubble}><Markdown text={b.text || ' '} size={16 * k} /></View>
       </View>
     );
+  if (b.type === 'tool-call' && !prefs.showSteps) return null;
   if (b.type === 'tool-call')
     return (
       <View style={st.step}>
@@ -291,7 +294,7 @@ function RowView({ row, bot }: { row: Row; bot: Bot }) {
             <Pressable
               style={[st.cardBtn, st.cardPrimary]}
               disabled={busy}
-              onPress={() => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); void act(() => crew.decide(bot.id, row, 'allow')); }}
+              onPress={() => { haptic.success(); void act(() => crew.decide(bot.id, row, 'allow')); }}
             >
               <Text style={st.cardPrimaryText}>Allow</Text>
             </Pressable>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../data/prefs';
 import { useCrew } from '../data/store';
 import { BotAvatar } from '../ui/BotAvatar';
 import { Icon } from '../ui/Icon';
@@ -20,7 +20,7 @@ export default function IncomingScreen() {
     const loop = Animated.loop(Animated.timing(ring, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }));
     loop.start();
     // Buzz like a ringing phone.
-    const buzz = setInterval(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {}), 1200);
+    const buzz = setInterval(() => haptic.heavy(), 1200);
     return () => { loop.stop(); clearInterval(buzz); };
   }, [ring]);
 

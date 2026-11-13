@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
+import { getPrefs, haptic } from '../data/prefs';
 import { File } from 'expo-file-system';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { crew, getState, useCrew } from '../data/store';
@@ -99,7 +99,7 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
           const db = meter.current;
           if (!mutedRef.current && typeof db === 'number' && db > -38) { heard = true; lastLoud = Date.now(); }
           // You stopped talking (1.3 s of quiet), or 45 s passed.
-          if ((heard && Date.now() - lastLoud > 1300) || Date.now() - started > 45_000) { clearInterval(t); resolve(); }
+          if ((getPrefs().handsFree && heard && Date.now() - lastLoud > 1300) || Date.now() - started > 90_000) { clearInterval(t); resolve(); }
         }, 120);
       });
       doneTalking.current = null;
@@ -168,7 +168,7 @@ export function CallView({ bot, incoming }: { bot: Bot; incoming: boolean }) {
     alive.current = false;
     doneTalking.current?.();
     stopSpeaking();
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptic.medium();
     setPhase('ended');
     setTimeout(() => (router.canGoBack() ? router.back() : router.replace('/')), 350);
   }

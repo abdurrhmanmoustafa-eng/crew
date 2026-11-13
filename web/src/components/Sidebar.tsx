@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useConfigUI } from '../configStore';
 import { TasksIsland } from './config/TasksView';
 import type { Bot } from '@shared/types';
@@ -146,17 +146,22 @@ export function Sidebar() {
                 placement="above"
                 onClose={() => setAccountMenu(false)}
                 items={[
-                  { label: 'Settings', hint: '⌘,', onSelect: () => useConfigUI.getState().openAppSettings() },
-                  { label: 'Connect apps', onSelect: () => setModal('apps') },
+                  { label: 'Account & usage', onSelect: () => useConfigUI.getState().openAppSettings('account') },
                   { label: 'Log out', danger: true, onSelect: logout },
                 ]}
               >
-                <div className="menu__header">{user?.email}</div>
-                <ThemeSwitch />
+                <div className="menu__header">
+                  <div className="account-card__name">{user?.name}</div>
+                  <div className="account-card__email">{user?.email}</div>
+                  <UsageLine />
+                </div>
               </Menu>
             )}
           </div>
         )}
+        <button type="button" className="icon-btn icon-btn--bordered" onClick={() => useConfigUI.getState().openAppSettings('general')} aria-label="Settings" title="Settings">
+          <Icon name="settings" />
+        </button>
         <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setModal('apps')} aria-label="Connect apps" title="Connect apps">
           <Icon name="apps" />
         </button>
@@ -165,17 +170,22 @@ export function Sidebar() {
   );
 }
 
-/** Quick appearance switch in the account menu: System, Light or Dark (same as Settings → General). */
-function ThemeSwitch() {
-  const theme = useConfigUI((s) => s.theme);
-  const setTheme = useConfigUI((s) => s.setTheme);
+/** This month's AI use, shown in the account menu. */
+function UsageLine() {
+  const [u, setU] = useState<{ enforced: boolean; plan: string; percent: number; usedUsd: number } | null>(null);
+  useEffect(() => {
+    fetch('/api/usage', { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then(setU).catch(() => {});
+  }, []);
+  if (!u) return null;
+  const plan = u.plan.charAt(0).toUpperCase() + u.plan.slice(1);
   return (
-    <div className="theme-switch" role="radiogroup" aria-label="Appearance" onClick={(e) => e.stopPropagation()}>
-      {(['system', 'light', 'dark'] as const).map((t) => (
-        <button key={t} type="button" role="radio" aria-checked={theme === t} className={`theme-switch__opt${theme === t ? ' is-on' : ''}`} onClick={() => setTheme(t)}>
-          {t === 'system' ? 'System' : t === 'light' ? 'Light' : 'Dark'}
-        </button>
-      ))}
+    <div className="account-card__usage">
+      {u.enforced ? `${plan} plan · ${u.percent}% of this month’s AI` : `$${u.usedUsd.toFixed(2)} of AI this month`}
+      {u.enforced && (
+        <div className="usage-meter usage-meter--small">
+          <span className={`usage-meter__fill${u.percent >= 90 ? ' is-high' : ''}`} style={{ width: `${u.percent}%` }} />
+        </div>
+      )}
     </div>
   );
 }
