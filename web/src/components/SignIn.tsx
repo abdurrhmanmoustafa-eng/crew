@@ -77,7 +77,8 @@ export function SignIn() {
 
 /** Cloud sign-in: log in, or create an account (with an invite code during a private beta). */
 function PasswordForm({ needsCode, onDone }: { needsCode: boolean; onDone: () => Promise<void> }) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  // The landing page's "Get started" links open straight to sign up (/app?signup=1).
+  const [mode, setMode] = useState<'login' | 'signup'>(() => (new URLSearchParams(location.search).has('signup') ? 'signup' : 'login'));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

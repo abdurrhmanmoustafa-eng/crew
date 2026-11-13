@@ -17,5 +17,15 @@ export default defineConfig({
     },
   },
   // noVNC uses top-level await, so target ES2022+.
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  // The app (index.html) and the public landing page (landing.html) are built side by side.
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        landing: fileURLToPath(new URL('./landing.html', import.meta.url)),
+      },
+    },
+  },
 });

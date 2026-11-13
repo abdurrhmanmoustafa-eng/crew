@@ -1,7 +1,7 @@
 import './settings-file.js';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ import { startBackups } from './backup.js';
 import { cors } from 'hono/cors';
 import { db } from './db.js';
 import { lanAddresses, newPairingCode } from './lib/pairing.js';
+import { userFromRequest } from './lib/auth.js';
 
 if (!desSelfTest()) throw new Error('DES self-test failed');
 initSubagents();
@@ -49,6 +50,14 @@ app.route('/api', configApi);
 // Serve the built web app in production.
 const webDist = process.env.CREW_WEB_DIST ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 if (fs.existsSync(webDist)) {
+  // The public landing page. In the cloud, logged-out visitors to "/" see it; the app itself is also at /app.
+  const landing = path.join(webDist, 'landing.html');
+  if (fs.existsSync(landing)) {
+    const page = (c: Context) => c.html(fs.readFileSync(landing, 'utf8'));
+    app.get('/welcome', page);
+    app.get('/landing.html', page);
+    if (env.cloud) app.get('/', (c, next) => (userFromRequest(c) ? next() : page(c)));
+  }
   app.use('/*', serveStatic({ root: path.relative(process.cwd(), webDist) }));
   app.get('*', (c) => c.html(fs.readFileSync(path.join(webDist, 'index.html'), 'utf8')));
 }
