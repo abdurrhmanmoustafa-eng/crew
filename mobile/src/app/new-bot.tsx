@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crew } from '../data/store';
@@ -17,11 +17,18 @@ export default function NewBotScreen() {
   const [color, setColor] = useState<AvatarColor>('green');
   const ok = name.trim().length > 0;
 
-  const create = () => {
-    if (!ok) return;
-    const id = crew.createBot({ name: name.trim(), label: label.trim(), avatarShape: shape, avatarColor: color });
-    router.dismiss();
-    router.push({ pathname: '/chat/[id]', params: { id } });
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (!ok || busy) return;
+    setBusy(true);
+    try {
+      const id = await crew.createBot({ name: name.trim(), label: label.trim(), avatarShape: shape, avatarColor: color });
+      router.dismiss();
+      router.push({ pathname: '/chat/[id]', params: { id } });
+    } catch (e) {
+      Alert.alert('Couldn’t create the Bot', (e as Error).message);
+      setBusy(false);
+    }
   };
 
   return (

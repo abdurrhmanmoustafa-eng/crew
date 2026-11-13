@@ -20,7 +20,7 @@ import { features } from '../env.js';
 // Queue, approvals and rows design from grokbot-clone (MIT, © 2026 Nick Vasilescu).
 
 export type Trigger =
-  | { type: 'user'; text: string }
+  | { type: 'user'; text: string; files?: Attachment[] }
   | { type: 'routine'; routineId: string; name: string; prompt: string }
   | { type: 'bot'; fromBotId: string; fromName: string; text: string; depth: number }
   | { type: 'system'; text: string }
@@ -94,9 +94,20 @@ function pruneImages(items: any[]): any[] {
   return out;
 }
 
+/** A file sent with a message, base64-encoded. */
+export type Attachment = { name: string; mime: string; data: string };
+
+/** A file as model input: images as images, PDFs as documents, text-like files as readable text. */
+function fileBlock(f: Attachment): any {
+  if (/^image\/(png|jpe?g|gif|webp)$/i.test(f.mime)) return { type: 'image', source: { type: 'base64', media_type: f.mime.toLowerCase().replace('jpg', 'jpeg'), data: f.data } };
+  if (f.mime === 'application/pdf') return { type: 'document', title: f.name, source: { type: 'base64', media_type: 'application/pdf', data: f.data } };
+  const text = Buffer.from(f.data, 'base64').toString('utf8').slice(0, 200_000);
+  return { type: 'document', title: f.name, source: { type: 'text', media_type: 'text/plain', data: text } };
+}
+
 function triggerItem(t: Trigger): any | null {
   switch (t.type) {
-    case 'user': return { role: 'user', content: t.text };
+    case 'user': return { role: 'user', content: t.files?.length ? [...t.files.map(fileBlock), { type: 'text', text: t.text }] : t.text };
     case 'routine': return { role: 'user', content: `[Routine "${t.name}" is running now. Do this:]\n${t.prompt}` };
     case 'bot': return { role: 'user', content: `[Message from ${t.fromName}, another Bot on the team. Reply to them with send_to_bot if they asked you something.]\n${t.text}` };
     case 'system': return { role: 'user', content: `[System notice] ${t.text}` };

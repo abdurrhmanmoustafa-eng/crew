@@ -12,7 +12,7 @@ import { C, palette } from '../ui/theme';
 export default function IncomingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const bot = useCrew((s) => s.bots.find((b) => b.id === (id ?? 'quinn')));
+  const bot = useCrew((s) => s.bots.find((b) => b.id === id) ?? s.bots.find((b) => b.isPrimary) ?? s.bots[0]);
   const [ring] = useState(() => new Animated.Value(0));
 
   useEffect(() => {

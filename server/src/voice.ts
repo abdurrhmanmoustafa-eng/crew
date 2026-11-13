@@ -10,7 +10,7 @@ import { newId } from './lib/ids.js';
 import type { AuthVars } from './lib/auth.js';
 import { appendRow, emitBot, getBotRow, getLive, listRoutines, listTasks, updateRow } from './store.js';
 import { enqueue } from './agent/loop.js';
-import { geminiTranscribe } from './agent/gemini.js';
+import { geminiTranscribeAudio } from './agent/gemini.js';
 import { recordUsage } from './agent/claude.js';
 import { aiBlockedReason } from './plans.js';
 import { computerState } from './computer.js';
@@ -253,13 +253,16 @@ for (const path of ['/session', '/preview', '/stt']) {
 voiceApi.post('/free-stt', async (c) => {
   if (!env.geminiKey) return c.json({ error: 'Free voice needs a Gemini key. Add one in Settings → Keys.' }, 400);
   const user = c.get('user');
-  const p = await c.req.json<{ wav?: string; language?: string; botId?: string }>().catch(() => ({} as any));
-  if (!p.wav || typeof p.wav !== 'string') return c.json({ error: 'audio required' }, 400);
+  const p = await c.req.json<{ wav?: string; audio?: string; mime?: string; language?: string; botId?: string }>().catch(() => ({} as any));
+  // `wav` (the desktop app) or any phone recording as `audio` + `mime` (e.g. audio/mp4 from an .m4a).
+  const audio = typeof p.audio === 'string' && p.audio ? p.audio : p.wav;
+  const mime = typeof p.audio === 'string' && p.audio ? String(p.mime || 'audio/mp4') : 'audio/wav';
+  if (!audio || typeof audio !== 'string') return c.json({ error: 'audio required' }, 400);
   const blocked = aiBlockedReason(user.id);
   if (blocked) return c.json({ error: blocked }, 402);
-  if (p.wav.length > 20 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
+  if (audio.length > 20 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
   try {
-    const r = await geminiTranscribe(p.wav, p.language);
+    const r = await geminiTranscribeAudio(audio, mime, p.language);
     recordUsage(user.id, p.botId ?? null, r.model, r.usage, 'voice');
     return c.json({ text: r.text });
   } catch (e: any) {

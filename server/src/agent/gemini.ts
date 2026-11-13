@@ -271,6 +271,39 @@ export async function geminiTranscribe(wav: string, language?: string): Promise<
   };
 }
 
+/**
+ * Speech to text for any audio a phone records (m4a/aac/mp3/ogg/webm/wav), via Gemini's native API,
+ * which accepts more audio formats than the OpenAI-compatible one.
+ */
+export async function geminiTranscribeAudio(data: string, mime: string, language?: string) {
+  if (/wav/i.test(mime)) return geminiTranscribe(data, language);
+  const models = await geminiModels();
+  const model = models.simple;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.geminiKey },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: `Transcribe this voice message word for word${language && language !== 'auto' ? ` (language: ${language})` : ''}. Reply with only the transcript, no quotes or notes. If there is no speech, reply with nothing.` },
+            { inline_data: { mime_type: mime.split(';')[0], data } },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message ?? `Gemini ${r.status}`), { status: r.status });
+  const text = String(j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '').trim();
+  return {
+    text: /^\(?(no speech|silence|nothing)\)?\.?$/i.test(text) ? '' : text,
+    model,
+    usage: { input_tokens: j?.usageMetadata?.promptTokenCount ?? 0, output_tokens: j?.usageMetadata?.candidatesTokenCount ?? 0 },
+  };
+}
+
 /** A single non-streamed call that returns text (memory summaries) or JSON (memory extraction). */
 export async function geminiComplete(opts: { system: string; user: string; tier?: Tier; json?: boolean }): Promise<{ text: string; model: string; usage: { input_tokens: number; output_tokens: number } }> {
   const models = await geminiModels();

@@ -60,6 +60,8 @@ export interface MessageBody {
   /** Set when a message came from another bot, a routine or a voice call rather than the user typing. */
   from?: { kind: 'bot' | 'routine' | 'voice'; id: string; name: string };
   citations?: { url: string; title?: string }[];
+  /** Files sent with this message (names only; the content goes to the model). */
+  attachments?: { name: string; mime: string }[];
 }
 
 export interface ToolCallBody {

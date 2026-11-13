@@ -4,7 +4,8 @@ import { db, now } from './db.js';
 import { env, features } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { createSession, destroySession, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
+import { createDeviceToken, createSession, destroySession, isLoopback, requireUser, userFromRequest, type AuthVars } from './lib/auth.js';
+import { lanAddresses, newPairingCode, redeemPairingCode } from './lib/pairing.js';
 import { hashPassword, rateLimiter, verifyPassword } from './lib/password.js';
 import { setPlan, usageStatus } from './plans.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, deleteNoticeRow, listTasks, toRoutine, updateRow } from './store.js';
@@ -52,8 +53,8 @@ function findOrCreateUser(email: string, name?: string, preferId?: string) {
 // ---------- auth ----------
 
 api.get('/auth/me', (c) => {
-  const user = userFromCookieHeader(c.req.header('cookie'));
-  return c.json({ user, devLogin: env.localLogin || env.devLogin, google: features.apps, features });
+  const user = userFromRequest(c);
+  return c.json({ user, devLogin: (env.localLogin && isLoopback(c)) || env.devLogin, google: features.apps, features });
 });
 
 api.get('/auth/google/start', async (c) => {
@@ -87,6 +88,8 @@ api.get('/auth/google/callback', async (c) => {
 
 api.post('/auth/dev', async (c) => {
   if (!env.localLogin && !env.devLogin) return c.json({ error: 'disabled' }, 403);
+  // Password-free sign-in is only for someone sitting at this computer, never from the network.
+  if (!env.devLogin && !isLoopback(c)) return c.json({ error: 'Sign in on the computer running Crew, or pair this device.' }, 403);
   const { email, name } = await c.req.json<{ email: string; name?: string }>();
   if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
   const { id } = findOrCreateUser(email, name);
@@ -110,6 +113,7 @@ api.post('/auth/signup', async (c) => {
   if (exists) return c.json({ error: 'An account with that email already exists. Log in instead.' }, 409);
   const { id } = findOrCreateUser(email!.trim(), name.trim().slice(0, 80));
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(password), id);
+  if (c.req.header('x-crew-client') === 'app') return c.json({ ok: true, token: createDeviceToken(id) });
   createSession(c, id);
   return c.json({ ok: true });
 });
@@ -120,8 +124,21 @@ api.post('/auth/login', async (c) => {
   if (!authLimit(`login:${clientIp(c)}:${email!.toLowerCase()}`)) return c.json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
   const u = db.prepare('SELECT id, password_hash FROM users WHERE lower(email)=lower(?)').get(email!.trim()) as any;
   if (!u || !verifyPassword(password, u.password_hash)) return c.json({ error: 'Wrong email or password.' }, 401);
+  if (c.req.header('x-crew-client') === 'app') return c.json({ ok: true, token: createDeviceToken(u.id) });
   createSession(c, u.id);
   return c.json({ ok: true });
+});
+
+// Phone pairing (Crew on your own PC): the PC shows a code, the phone redeems it for a sign-in token.
+const pairLimit = rateLimiter(8, 10 * 60 * 1000);
+api.post('/auth/pair', async (c) => {
+  if (env.cloud) return c.json({ error: 'Sign in with your email and password.' }, 400);
+  if (!pairLimit(`pair:${clientIp(c) || 'lan'}:${(c.env as any)?.incoming?.socket?.remoteAddress ?? ''}`)) return c.json({ error: 'Too many tries. Get a new code on your computer and try again in a few minutes.' }, 429);
+  const { code } = await c.req.json<{ code?: string }>().catch(() => ({} as any));
+  const userId = redeemPairingCode(String(code ?? ''));
+  if (!userId) return c.json({ error: 'That code is wrong or expired. Check the code on your computer.' }, 401);
+  const u = db.prepare('SELECT id, email, name FROM users WHERE id=?').get(userId) as any;
+  return c.json({ ok: true, token: createDeviceToken(userId), user: { id: u.id, email: u.email, name: u.name } });
 });
 
 api.post('/auth/logout', (c) => { destroySession(c); return c.json({ ok: true }); });
@@ -130,6 +147,14 @@ api.post('/auth/logout', (c) => { destroySession(c); return c.json({ ok: true })
 api.use('/*', async (c, next) => {
   if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/apps/callback') || c.req.path === '/api/health') return next();
   return requireUser(c, next);
+});
+
+// ---------- phone pairing ----------
+
+api.get('/pair', (c) => {
+  if (env.cloud) return c.json({ error: 'Not needed in the cloud: sign in with email and password.' }, 400);
+  if (!isLoopback(c)) return c.json({ error: 'Get the pairing code on the computer running Crew.' }, 403);
+  return c.json({ ...newPairingCode(c.get('user').id), addresses: lanAddresses(), port: env.port, lan: process.env.CREW_LAN === '1' });
 });
 
 // ---------- plan & usage ----------
@@ -241,13 +266,19 @@ api.get('/bots/:id/rows', (c) => {
 api.post('/bots/:id/messages', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const { text } = await c.req.json<{ text: string }>();
-  if (!text?.trim()) return c.json({ error: 'empty' }, 400);
-  const row = appendRow(b.id, 'message', { type: 'message', role: 'user', text: text.trim() });
+  const body = await c.req.json<{ text?: string; files?: { name?: string; mime?: string; data?: string }[] }>();
+  const files = (Array.isArray(body.files) ? body.files : [])
+    .filter((f) => typeof f?.data === 'string' && f.data.length > 0)
+    .slice(0, 6)
+    .map((f) => ({ name: String(f.name ?? 'file').slice(0, 120), mime: String(f.mime ?? 'application/octet-stream').slice(0, 80), data: f.data! }));
+  if (files.reduce((n, f) => n + f.data.length, 0) > 11_000_000) return c.json({ error: 'Files are too large (8 MB max per message).' }, 413);
+  const text = (body.text ?? '').trim() || (files.length ? 'Here are some files.' : '');
+  if (!text) return c.json({ error: 'empty' }, 400);
+  const row = appendRow(b.id, 'message', { type: 'message', role: 'user', text, ...(files.length ? { attachments: files.map((f) => ({ name: f.name, mime: f.mime })) } : {}) });
   // Group chats dispatch to their member Bots instead of running their own loop.
-  if (b.kind === 'room') dispatchRoomMessage(b.id, text.trim(), enqueue);
+  if (b.kind === 'room') dispatchRoomMessage(b.id, text, enqueue);
   // Any pending question card is answered by a free-text message.
-  else enqueue(b.id, { type: 'user', text: text.trim() });
+  else enqueue(b.id, { type: 'user', text, ...(files.length ? { files } : {}) });
   return c.json({ row });
 });
 
@@ -417,7 +448,7 @@ api.post('/apps/:slug/connect', async (c) => {
 });
 
 api.get('/apps/callback', async (c) => {
-  const userId = userFromCookieHeader(c.req.header('cookie'))?.id ?? '';
+  const userId = userFromRequest(c)?.id ?? '';
   const slug = c.req.query('slug') ?? '';
   const botId = c.req.query('bot');
   const seq = Number(c.req.query('seq') ?? 0);

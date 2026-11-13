@@ -1,7 +1,7 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 // Simple line icons drawn for Crew (24x24 grid).
-export type IconName = 'plus' | 'search' | 'back' | 'phone' | 'phoneDown' | 'mic' | 'micOff' | 'send' | 'speaker' | 'settings' | 'check' | 'close' | 'sparkle' | 'globe' | 'clip';
+export type IconName = 'plus' | 'search' | 'back' | 'phone' | 'phoneDown' | 'mic' | 'micOff' | 'send' | 'speaker' | 'settings' | 'check' | 'close' | 'sparkle' | 'globe' | 'clip' | 'users' | 'stop' | 'image' | 'file' | 'chevron' | 'trash' | 'play' | 'refresh' | 'apps';
 
 export function Icon({ name, size = 22, color = '#F2F2F5', strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -47,6 +47,33 @@ export function Icon({ name, size = 22, color = '#F2F2F5', strokeWidth = 2 }: { 
         </>
       )}
       {name === 'clip' && <Path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1L13 4.4a3.4 3.4 0 0 1 4.8 4.8l-7.7 7.7a1.7 1.7 0 0 1-2.4-2.4l7-7" {...p} />}
+      {name === 'users' && (
+        <>
+          <Circle cx="9" cy="8.5" r="3.5" {...p} />
+          <Path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5.2a3.5 3.5 0 0 1 0 6.6M21.5 20a6.5 6.5 0 0 0-4-6" {...p} />
+        </>
+      )}
+      {name === 'stop' && <Rect x="7" y="7" width="10" height="10" rx="2" fill={color} stroke={color} strokeWidth={1} />}
+      {name === 'image' && (
+        <>
+          <Rect x="3.5" y="4.5" width="17" height="15" rx="3" {...p} />
+          <Circle cx="9" cy="10" r="1.8" {...p} />
+          <Path d="M20.5 16l-5-5-9 8.5" {...p} />
+        </>
+      )}
+      {name === 'file' && <Path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13.5 3.5V9H19" {...p} />}
+      {name === 'chevron' && <Path d="M9 5l7 7-7 7" {...p} />}
+      {name === 'trash' && <Path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" {...p} />}
+      {name === 'play' && <Path d="M8 5.5v13l10.5-6.5z" fill={color} stroke={color} strokeWidth={1} strokeLinejoin="round" />}
+      {name === 'refresh' && <Path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" {...p} />}
+      {name === 'apps' && (
+        <>
+          <Rect x="4" y="4" width="6.5" height="6.5" rx="1.8" {...p} />
+          <Rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" {...p} />
+          <Rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" {...p} />
+          <Rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" {...p} />
+        </>
+      )}
     </Svg>
   );
 }
