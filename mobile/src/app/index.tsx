@@ -44,11 +44,13 @@ export default function BotsScreen() {
   return (
     <View style={[s.screen, { paddingTop: insets.top + 6 }]}>
       <View style={s.header}>
-        <Pressable style={[s.me, lift]} onPress={() => router.push('/account')} accessibilityLabel="Account">
-          <Text style={s.meText}>{(user.name || 'Y').slice(0, 2).toUpperCase()}</Text>
-        </Pressable>
         <View style={s.headerActions}>
+          <Pressable style={[s.me, lift]} onPress={() => router.push('/account')} accessibilityLabel="Account">
+            <Text style={s.meText}>{(user.name || 'Y').slice(0, 2).toUpperCase()}</Text>
+          </Pressable>
           <RoundButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+        </View>
+        <View style={s.headerActions}>
           <RoundButton icon={searching ? 'close' : 'search'} label="Search" onPress={() => { setSearching((x) => !x); setQ(''); }} />
           <RoundButton icon="plus" label="New" onPress={() => setMenu((m) => !m)} />
         </View>
