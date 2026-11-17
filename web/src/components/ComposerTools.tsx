@@ -140,7 +140,14 @@ function SkillsPop({ bot, onClose, insert }: { bot: Bot; onClose: () => void; in
   );
 }
 
-/** "Apps" with the logos of connected apps, opening a searchable list with a + to connect each one. */
+/** Shown on the Apps button when fewer than three apps are connected (bundled logos). */
+const POPULAR: Pick<Toolkit, 'slug' | 'name' | 'logo'>[] = [
+  { slug: 'gmail', name: 'Gmail' },
+  { slug: 'slack', name: 'Slack' },
+  { slug: 'notion', name: 'Notion' },
+];
+
+/** "Apps" with app logos, opening a searchable list with a + to connect each one. */
 function AppsButton({ open, onToggle, onClose, onError }: { open: boolean; onToggle: () => void; onClose: () => void; onError: (e: string) => void }) {
   const setModal = useStore((s) => s.setModal);
   const [apps, setApps] = useState<Toolkit[] | null>(null);
@@ -152,7 +159,11 @@ function AppsButton({ open, onToggle, onClose, onError }: { open: boolean; onTog
     api.apps(q).then((r) => {
       const list = r.apps.map((a) => ({ ...a, connected: a.connected || r.connected.includes(a.slug) }));
       setApps(list);
-      if (!q) setConnected(list.filter((a) => a.connected));
+      if (!q) {
+        const fromList = list.filter((a) => a.connected);
+        const extra = r.connected.filter((s) => !fromList.some((a) => a.slug === s)).map((s) => ({ slug: s, name: s, categories: [], managedAuth: false, noAuth: false, connected: true }) as Toolkit);
+        setConnected([...fromList, ...extra]);
+      }
     }).catch(() => setApps([]));
 
   // Connected logos for the button, and a refresh when you come back from a sign-in popup.
@@ -185,14 +196,14 @@ function AppsButton({ open, onToggle, onClose, onError }: { open: boolean; onTog
   };
 
   const shown = (apps ?? []).slice().sort((a, b) => Number(b.connected) - Number(a.connected)).slice(0, 60);
+  // Three logos on the button: your connected apps first, topped up with popular ones.
+  const logos = [...connected, ...POPULAR.filter((p) => !connected.some((c) => c.slug === p.slug))].slice(0, 3);
   return (
     <>
       <button type="button" className={`ctools__btn${open ? ' is-on' : ''}`} onClick={onToggle} aria-expanded={open}>
-        {connected.length > 0 && (
-          <span className="ctools__logos">
-            {connected.slice(0, 3).map((a) => <ToolkitLogo key={a.slug} name={a.name} slug={a.slug} logo={a.logo} size={20} radius={6} />)}
-          </span>
-        )}
+        <span className="ctools__logos">
+          {logos.map((a) => <ToolkitLogo key={a.slug} name={a.name} slug={a.slug} logo={a.logo} size={20} radius={6} />)}
+        </span>
         Apps
       </button>
       {open && (
