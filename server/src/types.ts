@@ -25,6 +25,8 @@ export interface Bot {
   voice: string;
   voiceSpeed: number;
   voiceLanguage: string;
+  /** Which model runs this Bot: auto (Crew picks per message), efficient (Haiku), power (Sonnet) or max (Opus). */
+  modelMode: 'auto' | 'efficient' | 'power' | 'max';
   generation: number;
   unread: number;
   lastPreview: string | null;

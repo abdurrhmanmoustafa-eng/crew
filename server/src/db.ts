@@ -148,5 +148,16 @@ addColumn('users', 'password_hash', 'TEXT');
 addColumn('users', 'plan', 'TEXT');
 addColumn('bots', 'voice_speed', 'REAL NOT NULL DEFAULT 1');
 addColumn('bots', 'voice_language', "TEXT NOT NULL DEFAULT 'auto'");
+addColumn('bots', 'model_mode', "TEXT NOT NULL DEFAULT 'auto'");
 
 export const now = () => Date.now();
+
+// Bug reports and feedback sent from the app's Help menu.
+db.exec(`CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  context TEXT,
+  created_at INTEGER NOT NULL
+)`);

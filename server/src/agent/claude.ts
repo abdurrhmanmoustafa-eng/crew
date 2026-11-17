@@ -7,8 +7,13 @@ import { hub } from '../lib/hub.js';
 
 // Crew's model layer: Claude Haiku for quick work, Claude Sonnet for harder work, with a usage ledger.
 
-export type Tier = 'simple' | 'complex';
-export const MODELS: Record<Tier, string> = { simple: env.simpleModel, complex: env.complexModel };
+/** simple = Efficient (Haiku), complex = Power (Sonnet), max = Max (Opus). */
+export type Tier = 'simple' | 'complex' | 'max';
+export const MODELS: Record<Tier, string> = { simple: env.simpleModel, complex: env.complexModel, max: env.maxModel };
+
+/** A Bot's model setting: Auto lets Crew pick per message; the others pin a model. */
+export type ModelMode = 'auto' | 'efficient' | 'power' | 'max';
+export const MODE_TIER: Record<Exclude<ModelMode, 'auto'>, Tier> = { efficient: 'simple', power: 'complex', max: 'max' };
 
 let client: Anthropic | null = null;
 /** The Claude client, or null in demo mode (no ANTHROPIC_API_KEY). */

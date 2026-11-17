@@ -10,7 +10,8 @@ import type { Tier } from './claude.js';
  */
 
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
-const FALLBACK: Record<Tier, string> = { simple: 'gemini-2.5-flash-lite', complex: 'gemini-2.5-flash' };
+// Gemini has no separate top model here, so Max uses the same model as Power.
+const FALLBACK: Record<Tier, string> = { simple: 'gemini-2.5-flash-lite', complex: 'gemini-2.5-flash', max: 'gemini-2.5-flash' };
 
 let client: OpenAI | null = null;
 export function gemini(): OpenAI | null {
@@ -41,6 +42,7 @@ export function geminiModels(): Promise<Record<Tier, string>> {
     }
     if (env.geminiComplexModel) out.complex = env.geminiComplexModel;
     if (env.geminiSimpleModel) out.simple = env.geminiSimpleModel;
+    out.max = out.complex;
     console.log(`[gemini] models: ${out.simple} (quick) + ${out.complex} (harder work)`);
     return out;
   })());

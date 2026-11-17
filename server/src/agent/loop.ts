@@ -10,7 +10,7 @@ import { repairHistory, forClaude } from './history.js';
 import { aiBlockedReason } from '../plans.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
-import { MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type Tier } from './claude.js';
+import { MODE_TIER, MODELS, chooseTier, claude, recordUsage, toClaudeTools, toToolResultContent, type ModelMode, type Tier } from './claude.js';
 import { runDemoTurn } from './demo.js';
 import { geminiTier, geminiTurn } from './gemini.js';
 import OpenAI from 'openai';
@@ -151,7 +151,10 @@ async function runTurn(botId: string, trigger: Trigger) {
       const paused = await processCalls(ctx, st);
       if (paused || st.endTurn) return;
     } else {
-      if (trigger.type === 'user') tier = client ? (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier : geminiTier(trigger.text);
+      // A Bot set to Efficient, Power or Max always uses that model; Auto picks one per message.
+      const mode = bot.model_mode as ModelMode | undefined;
+      if (mode && mode !== 'auto' && mode in MODE_TIER) tier = MODE_TIER[mode as Exclude<ModelMode, 'auto'>];
+      else if (trigger.type === 'user') tier = client ? (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier : geminiTier(trigger.text);
       const item = triggerItem(trigger);
       if (item) appendHistory(botId, [item]);
     }
@@ -166,7 +169,7 @@ async function runTurn(botId: string, trigger: Trigger) {
       : [
           ...toClaudeTools(ownTools),
           ...toClaudeTools(appTools),
-          ...(tier === 'complex'
+          ...(tier !== 'simple'
             ? ([
                 { type: 'web_search_20260209', name: 'web_search', max_uses: 5 },
                 { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 },
@@ -323,7 +326,7 @@ async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Ant
     tools,
     messages,
   };
-  if (tier === 'complex') {
+  if (tier !== 'simple') {
     params.betas = ['server-side-fallback-2026-07-01'];
     params.fallbacks = 'default';
   }
@@ -434,7 +437,7 @@ async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: Abo
     // Google's models are sometimes overloaded (503). If nothing streamed yet, try the other model once.
     if (!(e instanceof OpenAI.APIError && (e.status === 503 || e.status === 500)) || text || signal.aborted) throw e;
     console.warn(`[gemini] ${e.status} on ${tier} model, retrying with the other one`);
-    r = await run(tier === 'complex' ? 'simple' : 'complex');
+    r = await run(tier === 'simple' ? 'complex' : 'simple');
   }
 
   if (text) {

@@ -36,7 +36,8 @@ export const api = {
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),
   deleteRow: (id: string, seq: number) => req<{ ok: true }>('DELETE', `/bots/${id}/rows/${seq}`),
-  send: (id: string, text: string) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text }),
+  send: (id: string, text: string, files?: { name: string; mime: string; data: string }[]) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, ...(files?.length ? { files } : {}) }),
+  feedback: (kind: 'bug' | 'feedback', text: string, context?: Record<string, unknown>) => req<{ ok: true }>('POST', '/feedback', { kind, text, context }),
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),
 

@@ -212,7 +212,8 @@ api.patch('/bots/:id', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const p = await c.req.json();
-  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
+  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language', modelMode: 'model_mode' };
+  if (p.modelMode !== undefined && !['auto', 'efficient', 'power', 'max'].includes(p.modelMode)) return c.json({ error: 'Unknown model setting' }, 400);
   for (const [k, col] of Object.entries(cols)) {
     if (p[k] !== undefined) db.prepare(`UPDATE bots SET ${col}=?, updated_at=? WHERE id=?`).run(typeof p[k] === 'boolean' ? (p[k] ? 1 : 0) : p[k], now(), b.id);
   }
@@ -484,3 +485,14 @@ api.delete('/policies/:tool', (c) => {
 });
 
 api.route('/voice', voiceApi);
+
+// Help menu: "Report an issue or bug" and "Send feedback". Saved for the Crew team to read.
+api.post('/feedback', async (c) => {
+  const p = await c.req.json<{ kind?: string; text?: string; context?: Record<string, unknown> }>();
+  const text = String(p.text ?? '').trim().slice(0, 5000);
+  if (!text) return c.json({ error: 'Please describe the problem first.' }, 400);
+  const kind = p.kind === 'feedback' ? 'feedback' : 'bug';
+  db.prepare('INSERT INTO feedback (user_id, kind, text, context, created_at) VALUES (?, ?, ?, ?, ?)').run(c.get('user').id, kind, text, JSON.stringify(p.context ?? {}).slice(0, 2000), now());
+  console.log(`[feedback] new ${kind} report`);
+  return c.json({ ok: true });
+});

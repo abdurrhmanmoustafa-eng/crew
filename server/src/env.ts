@@ -17,6 +17,7 @@ export const env = {
   anthropicKey: opt('ANTHROPIC_API_KEY'),
   simpleModel: process.env.CREW_SIMPLE_MODEL ?? 'claude-haiku-5-5',
   complexModel: process.env.CREW_COMPLEX_MODEL ?? 'claude-sonnet-5-5',
+  maxModel: process.env.CREW_MAX_MODEL ?? 'claude-opus-5-5',
 
   /** Google Gemini: a budget option (free tier). Used when there's no Anthropic key. */
   geminiKey: opt('GEMINI_API_KEY'),
