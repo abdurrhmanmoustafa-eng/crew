@@ -53,6 +53,8 @@ function startServer() {
   fs.mkdirSync(dataDir, { recursive: true });
   const out = fs.openSync(logFile, 'a');
   const url = `http://localhost:${port}`;
+  const startedAt = Date.now();
+  fs.appendFileSync(logFile, `\n[launcher] ${new Date().toISOString()} starting engine v${app.getVersion()} on port ${port}\n`);
   server = spawn(process.execPath, [path.join(appDir, 'server.mjs')], {
     cwd: appDir,
     env: {
@@ -73,7 +75,9 @@ function startServer() {
     stdio: ['ignore', out, out],
     windowsHide: true,
   });
-  server.on('exit', (code) => {
+  server.on('error', (e) => fs.appendFileSync(logFile, `[launcher] could not start the engine: ${e?.stack ?? e}\n`));
+  server.on('exit', (code, signal) => {
+    fs.appendFileSync(logFile, `[launcher] engine exited with code ${code}${signal ? ` (${signal})` : ''} after ${Date.now() - startedAt} ms\n`);
     server = null;
     if (quitting) return;
     if (code === RESTART_CODE) {

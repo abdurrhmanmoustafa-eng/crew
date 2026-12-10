@@ -1,11 +1,41 @@
 import Database from './lib/sqlite.js';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { env } from './env.js';
 
 fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
-export const db = new Database(env.dbPath);
-db.pragma('journal_mode = WAL');
+
+/**
+ * Open the database. If it won't open because of a stale write-ahead log (a crew.db-wal left over
+ * from another copy or a crash, which makes SQLite report "malformed"), move the log aside into
+ * backups/ and open the main file on its own. The log is kept, never deleted.
+ */
+function openDatabase(): Database {
+  const wal = `${env.dbPath}-wal`;
+  // Check read-only first: a writable connection that fails would merge the bad log into the
+  // database when it closes, making the damage permanent. A read-only one can't write anything.
+  if (fs.existsSync(env.dbPath) && fs.existsSync(wal)) {
+    let problem: string | null = null;
+    try {
+      const probe = new DatabaseSync(env.dbPath, { readOnly: true });
+      try { probe.prepare('SELECT count(*) FROM sqlite_master').get(); } finally { probe.close(); }
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+    if (problem && /malformed|corrupt|not a database/i.test(problem)) {
+      const dir = path.join(path.dirname(env.dbPath), 'backups', `set-aside-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const f of [wal, `${env.dbPath}-shm`]) if (fs.existsSync(f)) fs.renameSync(f, path.join(dir, path.basename(f)));
+      console.warn(`[db] the database couldn't be read with its pending-changes file (${problem}); moved that file to ${dir}`);
+    }
+  }
+  const d = new Database(env.dbPath);
+  d.pragma('journal_mode = WAL');
+  return d;
+}
+
+export const db = openDatabase();
 db.pragma('foreign_keys = ON');
 
 db.exec(`
