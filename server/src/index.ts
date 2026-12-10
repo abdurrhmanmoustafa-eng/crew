@@ -61,7 +61,7 @@ if (fs.existsSync(webDist)) {
   app.get('*', (c) => c.html(fs.readFileSync(path.join(webDist, 'index.html'), 'utf8')));
 }
 
-const server = serve({ fetch: app.fetch, port: env.port, hostname: process.env.CREW_HOST ?? undefined }, (info) => console.log(`[crew] server on http://localhost:${info.port} (Claude ${env.simpleModel} + ${env.complexModel}${features.ai ? '' : ', demo mode'})`));
+const server = serve({ fetch: app.fetch, port: env.port, hostname: process.env.CREW_HOST ?? undefined }, (info) => console.log(`[crew] server on http://localhost:${info.port} (${features.provider === 'claude' ? `Claude ${env.simpleModel} + ${env.complexModel}` : features.provider === 'custom' ? 'custom AI provider' : features.provider === 'gemini' ? 'Google Gemini' : 'demo mode'})`));
 attachVncRelay(server as unknown as Server);
 // CREW_NO_SCHEDULER=1 for extra dev/test servers sharing a database copy, so routines and triggers don't fire twice.
 if (process.env.CREW_NO_SCHEDULER !== '1') {

@@ -7,14 +7,11 @@ import { Popover } from './ComposerTools';
 /** What the server runs Bots on, and which models it offers. */
 type ModelsInfo = { provider: 'claude' | 'gemini' | 'custom' | 'demo'; tiers: { efficient: string; power: string; max: string } | null; models: string[]; error: string | null };
 
-let cached: Promise<ModelsInfo> | null = null;
+/** Asked fresh each time (the server keeps its own short cache), so a provider change shows right away. */
 function loadModels(refresh = false): Promise<ModelsInfo> {
-  if (refresh || !cached) {
-    cached = fetch(`/api/models${refresh ? '?refresh=1' : ''}`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : { provider: 'demo', tiers: null, models: [], error: 'Could not load models' }))
-      .catch(() => ({ provider: 'demo', tiers: null, models: [], error: 'Could not load models' }));
-  }
-  return cached;
+  return fetch(`/api/models${refresh ? '?refresh=1' : ''}`, { credentials: 'include', cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : { provider: 'demo', tiers: null, models: [], error: 'Could not load models' }))
+    .catch(() => ({ provider: 'demo', tiers: null, models: [], error: 'Could not load models' }));
 }
 
 const MODES = [
@@ -35,7 +32,8 @@ export function ModelPicker({ bot, onError }: { bot: Bot; onError: (e: string) =
   const [info, setInfo] = useState<ModelsInfo | null>(null);
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  useEffect(() => { void loadModels().then(setInfo); }, []);
+  // Load on mount and again every time the menu opens.
+  useEffect(() => { void loadModels().then(setInfo); }, [open]);
 
   const current = bot.modelMode ?? 'auto';
   const pinned = current.startsWith('model:') ? current.slice(6) : null;

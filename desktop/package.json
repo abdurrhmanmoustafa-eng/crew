@@ -1,7 +1,7 @@
 {
   "name": "crew-desktop",
   "productName": "Crew",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Crew: AI teammates you hand real work to.",
   "author": "Crew",
   "private": true,
