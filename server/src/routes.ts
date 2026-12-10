@@ -17,6 +17,9 @@ import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
+import { MODELS } from './agent/claude.js';
+import { customModelList, customModels } from './agent/custom.js';
+import { geminiModels } from './agent/gemini.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 
 export const api = new Hono<AuthVars>();
@@ -213,7 +216,7 @@ api.patch('/bots/:id', async (c) => {
   if (!b) return c.json({ error: 'not found' }, 404);
   const p = await c.req.json();
   const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language', modelMode: 'model_mode' };
-  if (p.modelMode !== undefined && !['auto', 'efficient', 'power', 'max'].includes(p.modelMode)) return c.json({ error: 'Unknown model setting' }, 400);
+  if (p.modelMode !== undefined && !['auto', 'efficient', 'power', 'max'].includes(p.modelMode) && !/^model:[\w.\-/:@+]{1,160}$/.test(p.modelMode)) return c.json({ error: 'Unknown model setting' }, 400);
   for (const [k, col] of Object.entries(cols)) {
     if (p[k] !== undefined) db.prepare(`UPDATE bots SET ${col}=?, updated_at=? WHERE id=?`).run(typeof p[k] === 'boolean' ? (p[k] ? 1 : 0) : p[k], now(), b.id);
   }
@@ -495,4 +498,20 @@ api.post('/feedback', async (c) => {
   db.prepare('INSERT INTO feedback (user_id, kind, text, context, created_at) VALUES (?, ?, ?, ?, ?)').run(c.get('user').id, kind, text, JSON.stringify(p.context ?? {}).slice(0, 2000), now());
   console.log(`[feedback] new ${kind} report`);
   return c.json({ ok: true });
+});
+
+// The models Bots can run on, for the composer's model picker.
+api.get('/models', async (c) => {
+  const provider = features.provider;
+  const named = (ids: Record<string, string>) => ({ efficient: ids.simple, power: ids.complex, max: ids.max });
+  if (provider === 'custom') {
+    const [{ ids, error }, tiers] = await Promise.all([customModelList(c.req.query('refresh') === '1'), customModels()]);
+    return c.json({ provider, tiers: named(tiers), models: ids, error });
+  }
+  if (provider === 'gemini') {
+    const tiers = await geminiModels();
+    return c.json({ provider, tiers: named(tiers), models: [...new Set(Object.values(tiers))], error: null });
+  }
+  if (provider === 'claude') return c.json({ provider, tiers: named(MODELS), models: [], error: null });
+  return c.json({ provider, tiers: null, models: [], error: null });
 });

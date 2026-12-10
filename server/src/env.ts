@@ -25,6 +25,14 @@ export const env = {
   geminiSimpleModel: opt('GEMINI_SIMPLE_MODEL'),
   geminiComplexModel: opt('GEMINI_COMPLEX_MODEL'),
 
+  /** A custom OpenAI-compatible provider (OpenRouter etc.). When set, Bots run on it. */
+  customBaseUrl: opt('CUSTOM_AI_BASE_URL'),
+  customKey: opt('CUSTOM_AI_KEY'),
+  /** Optional: which of its models Efficient, Power and Max use (otherwise guessed from its list). */
+  customEfficientModel: opt('CUSTOM_AI_EFFICIENT'),
+  customPowerModel: opt('CUSTOM_AI_POWER'),
+  customMaxModel: opt('CUSTOM_AI_MAX'),
+
   /** xAI is only used for realtime voice calls (optional). */
   xaiKey: opt('XAI_API_KEY'),
   xaiModel: process.env.XAI_MODEL ?? 'grok-4.7',
@@ -52,9 +60,9 @@ export const env = {
 };
 
 export const features = {
-  ai: !!env.anthropicKey || !!env.geminiKey,
-  /** Which model provider runs the Bots: Claude when its key is set, else Gemini. */
-  provider: (env.anthropicKey ? 'claude' : env.geminiKey ? 'gemini' : 'demo') as 'claude' | 'gemini' | 'demo',
+  ai: !!env.anthropicKey || !!env.geminiKey || (!!env.customBaseUrl && !!env.customKey),
+  /** Which provider runs the Bots: a custom provider when set, then Claude, then Gemini. */
+  provider: (env.customBaseUrl && env.customKey ? 'custom' : env.anthropicKey ? 'claude' : env.geminiKey ? 'gemini' : 'demo') as 'custom' | 'claude' | 'gemini' | 'demo',
   voice: !!env.xaiKey,
   /** Without xAI, voice still works for free: Gemini transcribes, the PC's own voices speak. */
   freeVoice: !env.xaiKey && !!env.geminiKey,
@@ -70,6 +78,7 @@ export const features = {
 
 if (!features.ai) console.warn('[crew] No ANTHROPIC_API_KEY or GEMINI_API_KEY: Bots run in demo mode');
 else if (features.provider === 'gemini') console.warn('[crew] Using Google Gemini (no ANTHROPIC_API_KEY set)');
+else if (features.provider === 'custom') console.warn(`[crew] Using a custom AI provider (${env.customBaseUrl})`);
 if (!features.apps) console.warn('[crew] COMPOSIO_API_KEY not set: app connections are off');
 if (!features.computer) console.warn(features.local ? '[crew] ORGO_API_KEY not set: Bots use a local browser on this PC' : '[crew] Bot computers are off');
 if (!features.voice) console.warn('[crew] XAI_API_KEY not set: voice calls are off');

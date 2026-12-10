@@ -7,7 +7,7 @@ import path from 'node:path';
  * The file lives next to the database, e.g. %APPDATA%/Crew/data/keys.json in the desktop app.
  */
 
-export const KEY_NAMES = ['ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'COMPOSIO_API_KEY', 'ORGO_API_KEY', 'ORGO_WORKSPACE_ID', 'XAI_API_KEY'] as const;
+export const KEY_NAMES = ['ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'CUSTOM_AI_BASE_URL', 'CUSTOM_AI_KEY', 'CUSTOM_AI_EFFICIENT', 'CUSTOM_AI_POWER', 'CUSTOM_AI_MAX', 'COMPOSIO_API_KEY', 'ORGO_API_KEY', 'ORGO_WORKSPACE_ID', 'XAI_API_KEY'] as const;
 export type KeyName = (typeof KEY_NAMES)[number];
 
 export const dataDir = (): string =>

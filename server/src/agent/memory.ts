@@ -6,7 +6,7 @@ import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { getBotRow, getLive } from '../store.js';
 import { MODELS, claude, recordUsage } from './claude.js';
-import { gemini, geminiComplete } from './gemini.js';
+import { chatClient, geminiComplete } from './gemini.js';
 import { isToolResults } from './history.js';
 
 /**
@@ -152,7 +152,7 @@ async function compactWithSummary(botId: string, old: any[]): Promise<any[]> {
   const c = claude();
   const bot = getBotRow(botId);
   if (!c) {
-    if (!gemini()) throw new Error('no AI key');
+    if (!chatClient()) throw new Error('no AI key');
     const g = await geminiComplete({ system: SUMMARY_PROMPT, user: renderTranscript(old) });
     recordUsage(bot.user_id, botId, g.model, g.usage, 'compaction');
     if (!g.text.trim()) throw new Error('summary was empty');
@@ -290,7 +290,7 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
   const c = claude();
   const userMsg = `EXISTING MEMORIES:\n${existing.length ? existing.map((t) => `- ${t}`).join('\n') : '(none)'}\n\nRECENT CONVERSATION:\n${transcript}`;
   if (!c) {
-    if (!gemini()) return { added: [], skipped: 0, considered: msgs.length };
+    if (!chatClient()) return { added: [], skipped: 0, considered: msgs.length };
     const g = await geminiComplete({ system: `${CONSOLIDATE_PROMPT}\nReply with JSON only: {"memories":[{"text":"..."}]}`, user: userMsg, json: true });
     recordUsage(bot.user_id, botId, g.model, g.usage, 'memory');
     let parsed: { memories?: { text?: string }[] } = {};

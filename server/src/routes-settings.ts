@@ -59,6 +59,7 @@ settingsApi.get('/settings/keys/check', async (c) => {
   if (val('GEMINI_API_KEY')) checks.GEMINI_API_KEY = probe('https://generativelanguage.googleapis.com/v1beta/openai/models', { Authorization: `Bearer ${val('GEMINI_API_KEY')}` });
   if (val('COMPOSIO_API_KEY')) checks.COMPOSIO_API_KEY = probe('https://backend.composio.dev/api/v3.1/toolkits?limit=1', { 'x-api-key': val('COMPOSIO_API_KEY') });
   if (val('ANTHROPIC_API_KEY')) checks.ANTHROPIC_API_KEY = probe('https://api.anthropic.com/v1/models?limit=1', { 'x-api-key': val('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' });
+  if (val('CUSTOM_AI_BASE_URL') && val('CUSTOM_AI_KEY')) checks.CUSTOM_AI_KEY = probe(`${val('CUSTOM_AI_BASE_URL').replace(/\/+$/, '')}/models`, { Authorization: `Bearer ${val('CUSTOM_AI_KEY')}` });
   if (val('XAI_API_KEY')) checks.XAI_API_KEY = probe('https://api.x.ai/v1/models', { Authorization: `Bearer ${val('XAI_API_KEY')}` });
   const status: Partial<Record<KeyName, string>> = {};
   for (const [k, p] of Object.entries(checks)) status[k as KeyName] = await p!;

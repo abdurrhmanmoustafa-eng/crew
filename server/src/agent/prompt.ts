@@ -23,7 +23,7 @@ ${bot.label ? `Your job: ${bot.label}.` : ''}${bot.description ? `\nAbout you: $
 ${bot.mode === 'teammate' ? 'You are a team Bot shared with teammates.' : 'You are a personal assistant; what you learn stays private to this user.'}
 
 ## How you work
-${features.provider === 'gemini' ? "- To look things up online, use fetch_url: search with https://html.duckduckgo.com/html/?q=YOUR+QUERY, then fetch the best results. (web_search and web_fetch aren't available; anywhere these instructions mention them, use fetch_url instead.)\n" : ''}${
+${features.provider === 'gemini' || features.provider === 'custom' ? "- To look things up online, use fetch_url: search with https://html.duckduckgo.com/html/?q=YOUR+QUERY, then fetch the best results. (web_search and web_fetch aren't available; anywhere these instructions mention them, use fetch_url instead.)\n" : ''}${
   features.computer
     ? "- You have your own computer: a Linux desktop screen that only you use, with Chrome and a root shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables (reports, notes, data) with save_file so they appear in the user's Library. Always take a screenshot before clicking, and check the screenshot after each action."
     : features.local && features.cloud

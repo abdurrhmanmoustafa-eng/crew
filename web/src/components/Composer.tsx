@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, AudioLines, ChevronDown, Mic, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, AudioLines, Mic, Paperclip, Square, X } from 'lucide-react';
 import type { Bot } from '@shared/types';
 import { api } from '../lib/api';
-import { configApi } from '../lib/configApi';
 import { displayName } from '../store';
 import { endCall, isCallActive, useVoice } from '../voice/call';
 import { useDictation } from '../voice/dictation';
-import { ComposerTools, Popover } from './ComposerTools';
+import { ComposerTools } from './ComposerTools';
+import { ModelPicker } from './ModelPicker';
 
 const MAX_H = 220;
 const drafts = new Map<string, string>();
@@ -14,15 +14,6 @@ const drafts = new Map<string, string>();
 type Attachment = { name: string; mime: string; data: string; size: number };
 const MAX_FILES = 6;
 const MAX_BYTES = 8 * 1024 * 1024;
-
-/** Model settings for a Bot. Auto lets Crew pick per message. */
-export const MODEL_MODES = [
-  { id: 'auto', name: 'Auto', model: 'Picks the right model for each message', note: 'Recommended' },
-  { id: 'efficient', name: 'Efficient', model: 'Claude Haiku 5.5', note: 'Fast and light, for quick everyday tasks' },
-  { id: 'power', name: 'Power', model: 'Claude Sonnet 5.5', note: 'Strong all-rounder for research and real work' },
-  { id: 'max', name: 'Max', model: 'Claude Opus 5.5', note: 'Most capable, for the hardest jobs' },
-] as const;
-export type ModelModeId = (typeof MODEL_MODES)[number]['id'];
 
 const readFile = (f: File) =>
   new Promise<Attachment>((resolve, reject) => {
@@ -37,7 +28,6 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [modelOpen, setModelOpen] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -116,12 +106,6 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
   const dictation = useDictation((t) => insertText(t), setError, bot.voiceLanguage);
   const inCall = useVoice((s) => isCallActive(s) && s.botId === bot.id);
 
-  const mode = MODEL_MODES.find((m) => m.id === (bot.modelMode ?? 'auto')) ?? MODEL_MODES[0];
-  const setMode = (id: ModelModeId) => {
-    setModelOpen(false);
-    configApi.updateBot(bot.id, { modelMode: id }).catch((e) => setError(e.message));
-  };
-
   const hasContent = text.trim().length > 0 || files.length > 0;
   const recording = dictation.state === 'recording';
 
@@ -163,25 +147,7 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
           </button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ''; }} />
           <span className="composer2__spacer" />
-          <span className="composer2__anchor">
-            <button type="button" className="composer2__model" onClick={() => setModelOpen(!modelOpen)} aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model">
-              {mode.name} <ChevronDown size={14} />
-            </button>
-            {modelOpen && (
-              <Popover onClose={() => setModelOpen(false)} placement="above" align="right" className="pop--models">
-                {MODEL_MODES.map((m) => (
-                  <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === mode.id} className={`pop-model${m.id === mode.id ? ' is-on' : ''}`} onClick={() => setMode(m.id)}>
-                    <span className="pop-model__text">
-                      <b>{m.name}{m.id === 'auto' && <em>{m.note}</em>}</b>
-                      <small>{m.model}</small>
-                      {m.id !== 'auto' && <small className="pop-model__note">{m.note}</small>}
-                    </span>
-                    {m.id === mode.id && <span className="pop-model__check" aria-hidden>✓</span>}
-                  </button>
-                ))}
-              </Popover>
-            )}
-          </span>
+          <ModelPicker bot={bot} onError={setError} />
           {inCall && !hasContent ? (
             <button type="button" className="composer2__cta is-call" onClick={endCall} aria-label="End voice call" title="End voice call">
               <AudioLines size={19} />

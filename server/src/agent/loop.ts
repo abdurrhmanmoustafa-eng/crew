@@ -121,7 +121,8 @@ async function runTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
   if (!bot) return;
   const client = claude();
-  const useGemini = !client && features.provider === 'gemini';
+  // Gemini and custom providers both run through the OpenAI-style chat path.
+  const useGemini = !client && (features.provider === 'gemini' || features.provider === 'custom');
   if (!client && !useGemini) return runDemoTurn(botId, trigger);
 
   const userId: string = bot.user_id;
@@ -143,6 +144,8 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (pendingRow && trigger.type !== 'resume') finishPending(botId, JSON.parse(pendingRow.state) as PendingState);
 
     let tier: Tier = 'complex';
+    // A specific model picked for this Bot ("model:<id>"), used on Gemini and custom providers.
+    const pinned = typeof bot.model_mode === 'string' && bot.model_mode.startsWith('model:') ? bot.model_mode.slice(6) : undefined;
     if (trigger.type === 'resume') {
       if (!pendingRow) return;
       const st = JSON.parse(pendingRow.state) as PendingState;
@@ -153,7 +156,8 @@ async function runTurn(botId: string, trigger: Trigger) {
     } else {
       // A Bot set to Efficient, Power or Max always uses that model; Auto picks one per message.
       const mode = bot.model_mode as ModelMode | undefined;
-      if (mode && mode !== 'auto' && mode in MODE_TIER) tier = MODE_TIER[mode as Exclude<ModelMode, 'auto'>];
+      if (pinned) tier = 'complex';
+      else if (mode && mode !== 'auto' && mode in MODE_TIER) tier = MODE_TIER[mode as Exclude<ModelMode, 'auto'>];
       else if (trigger.type === 'user') tier = client ? (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier : geminiTier(trigger.text);
       const item = triggerItem(trigger);
       if (item) appendHistory(botId, [item]);
@@ -181,7 +185,7 @@ async function runTurn(botId: string, trigger: Trigger) {
       if (ctrl.signal.aborted) throw new Error('interrupted');
       const message = client
         ? await callModel(client, ctx, tier, tools, ctrl.signal)
-        : await callGemini(ctx, tier, [...ownTools, ...appTools], ctrl.signal);
+        : await callGemini(ctx, tier, [...ownTools, ...appTools], ctrl.signal, pinned);
       appendHistory(botId, [{ role: 'assistant', content: message.content }]);
 
       if (message.stop_reason === 'pause_turn') continue; // a server tool is still working
@@ -401,7 +405,7 @@ async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Ant
 
 // ---------- Gemini model call (budget option) ----------
 
-async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: AbortSignal): Promise<Anthropic.Beta.BetaMessage> {
+async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: AbortSignal, model?: string): Promise<Anthropic.Beta.BetaMessage> {
   const { botId, userId } = ctx;
   const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
   const messages = pruneImages(repairHistory(history));
@@ -420,6 +424,7 @@ async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: Abo
   const run = (t: Tier) =>
     geminiTurn({
       tier: t,
+      model: t === tier ? model : undefined,
       system,
       history: messages,
       tools: rawTools,

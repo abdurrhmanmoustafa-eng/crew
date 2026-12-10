@@ -18,7 +18,8 @@ export const MODE_TIER: Record<Exclude<ModelMode, 'auto'>, Tier> = { efficient: 
 let client: Anthropic | null = null;
 /** The Claude client, or null in demo mode (no ANTHROPIC_API_KEY). */
 export function claude(): Anthropic | null {
-  if (!env.anthropicKey) return null;
+  // Claude runs the Bots only when it's the active provider (a custom provider takes over when set).
+  if (!env.anthropicKey || features.provider !== 'claude') return null;
   return (client ??= new Anthropic({ apiKey: env.anthropicKey, timeout: 360_000 }));
 }
 

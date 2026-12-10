@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
-import { env } from '../env.js';
+import { env, features } from '../env.js';
+import { customClient, customModels } from './custom.js';
 import type { Tier } from './claude.js';
 
 /**
@@ -20,6 +21,15 @@ export function gemini(): OpenAI | null {
 }
 
 // ---------- model choice ----------
+
+/** The OpenAI-style client for chat: the custom provider when it's active, otherwise Gemini. */
+export function chatClient(): OpenAI | null {
+  return features.provider === 'custom' ? customClient() : gemini();
+}
+/** Efficient / Power / Max models of the active OpenAI-style provider. */
+export function chatModels(): Promise<Record<Tier, string>> {
+  return features.provider === 'custom' ? customModels() : geminiModels();
+}
 
 let picked: Promise<Record<Tier, string>> | null = null;
 
@@ -101,7 +111,8 @@ export function toChatMessages(system: string, history: any[]): ChatMsg[] {
       // (on the first call of each step). Older history without one gets Google's documented bypass value.
       const anySig = uses.some((b) => b[SIG]);
       const calls = uses.map((b, i) => {
-        const sig = b[SIG] ?? (i === 0 && !anySig ? SKIP_SIG : undefined);
+        // Signatures are Google-only; other providers may reject unknown fields.
+        const sig = features.provider !== 'gemini' ? undefined : b[SIG] ?? (i === 0 && !anySig ? SKIP_SIG : undefined);
         return {
           id: b.id,
           type: 'function' as const,
@@ -172,16 +183,18 @@ export type GeminiResult = {
 /** One streamed model call. `onText` receives text deltas as they arrive. */
 export async function geminiTurn(opts: {
   tier: Tier;
+  /** A specific model picked for this Bot (overrides the tier). */
+  model?: string;
   system: string;
   history: any[];
   tools: any[];
   signal: AbortSignal;
   onText: (delta: string) => void;
 }): Promise<GeminiResult> {
-  const models = await geminiModels();
-  const model = models[opts.tier];
+  const models = await chatModels();
+  const model = opts.model || models[opts.tier];
   const tools = toChatTools(opts.tools);
-  const stream = await gemini()!.chat.completions.create(
+  const stream = await chatClient()!.chat.completions.create(
     {
       model,
       messages: toChatMessages(opts.system, opts.history),
@@ -368,9 +381,9 @@ export function voiceForBot(botId: string, saved?: string | null): string {
 
 /** A single non-streamed call that returns text (memory summaries) or JSON (memory extraction). */
 export async function geminiComplete(opts: { system: string; user: string; tier?: Tier; json?: boolean }): Promise<{ text: string; model: string; usage: { input_tokens: number; output_tokens: number } }> {
-  const models = await geminiModels();
+  const models = await chatModels();
   const model = models[opts.tier ?? 'simple'];
-  const res = await gemini()!.chat.completions.create({
+  const res = await chatClient()!.chat.completions.create({
     model,
     messages: [
       { role: 'system', content: opts.system },

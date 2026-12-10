@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../store';
 
-type KeyName = 'ANTHROPIC_API_KEY' | 'GEMINI_API_KEY' | 'COMPOSIO_API_KEY' | 'ORGO_API_KEY' | 'ORGO_WORKSPACE_ID' | 'XAI_API_KEY';
+type KeyName = 'ANTHROPIC_API_KEY' | 'GEMINI_API_KEY' | 'CUSTOM_AI_BASE_URL' | 'CUSTOM_AI_KEY' | 'CUSTOM_AI_EFFICIENT' | 'CUSTOM_AI_POWER' | 'CUSTOM_AI_MAX' | 'COMPOSIO_API_KEY' | 'ORGO_API_KEY' | 'ORGO_WORKSPACE_ID' | 'XAI_API_KEY';
 type KeyInfo = { set: boolean; hint: string | null; external: boolean };
 type KeysResponse = { keys: Record<KeyName, KeyInfo>; features: Record<string, boolean> };
 type Check = 'ok' | 'rejected' | 'unreachable';
 
-const KEYS: { name: KeyName; label: string; what: string; link: string; linkLabel: string; placeholder: string }[] = [
+const KEYS: { name: KeyName; label: string; what: string; link: string; linkLabel: string; placeholder: string; plain?: boolean }[] = [
   { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', what: 'Real answers from Claude (recommended). Without a Claude or Gemini key, Bots give demo replies.', link: 'https://console.anthropic.com/settings/keys', linkLabel: 'Get a key', placeholder: 'sk-ant-…' },
   { name: 'GEMINI_API_KEY', label: 'Google Gemini (budget)', what: 'A cheaper alternative with a free tier. Used when there’s no Anthropic key, and for free voice mode.', link: 'https://aistudio.google.com/apikey', linkLabel: 'Get a free key', placeholder: 'AIza…' },
+  { name: 'CUSTOM_AI_BASE_URL', label: 'Custom AI provider: address', what: 'Any service with an OpenAI-compatible API, like OpenRouter (https://openrouter.ai/api/v1). With an address and key, Bots run on it and you can pick any of its models per Bot. Only use providers you trust: your Bots’ chats and app data go to them.', link: 'https://openrouter.ai/keys', linkLabel: 'OpenRouter keys', placeholder: 'https://openrouter.ai/api/v1', plain: true },
+  { name: 'CUSTOM_AI_KEY', label: 'Custom AI provider: key', what: 'The API key for that service.', link: 'https://openrouter.ai/keys', linkLabel: 'Get a key', placeholder: 'sk-…' },
+  { name: 'CUSTOM_AI_EFFICIENT', label: 'Custom provider: Efficient model (optional)', what: 'Which of its models Efficient uses. Leave empty and Crew picks one.', link: 'https://openrouter.ai/models', linkLabel: 'Browse models', placeholder: 'e.g. anthropic/claude-haiku-5.5', plain: true },
+  { name: 'CUSTOM_AI_POWER', label: 'Custom provider: Power model (optional)', what: 'Which model Power and Auto use.', link: 'https://openrouter.ai/models', linkLabel: 'Browse models', placeholder: 'e.g. anthropic/claude-sonnet-5.5', plain: true },
+  { name: 'CUSTOM_AI_MAX', label: 'Custom provider: Max model (optional)', what: 'Which model Max uses.', link: 'https://openrouter.ai/models', linkLabel: 'Browse models', placeholder: 'e.g. anthropic/claude-opus-5.5', plain: true },
   { name: 'COMPOSIO_API_KEY', label: 'Composio', what: 'Connect apps like Gmail, Slack and Notion, and sign in with Google.', link: 'https://platform.composio.dev', linkLabel: 'Get a key', placeholder: 'ak_…' },
   { name: 'ORGO_API_KEY', label: 'Orgo (optional)', what: 'Cloud computers for Bots. Without it, Bots use a free browser on this PC.', link: 'https://www.orgo.ai', linkLabel: 'Get a key', placeholder: 'sk_live_…' },
   { name: 'ORGO_WORKSPACE_ID', label: 'Orgo workspace ID', what: 'Only needed with an Orgo key.', link: 'https://www.orgo.ai', linkLabel: 'Orgo', placeholder: 'workspace id' },
@@ -152,10 +157,10 @@ export function KeysSection() {
                   >
                     <input
                       className="text-input"
-                      type="password"
+                      type={k.plain ? 'text' : 'password'}
                       autoComplete="off"
                       spellCheck={false}
-                      placeholder={info?.set ? 'Paste a new key to replace it' : k.placeholder}
+                      placeholder={info?.set ? (k.plain ? 'Type a new value to replace it' : 'Paste a new key to replace it') : k.placeholder}
                       value={draft[k.name] ?? ''}
                       onChange={(e) => setDraft((d) => ({ ...d, [k.name]: e.target.value }))}
                       aria-label={`${k.label} key`}
