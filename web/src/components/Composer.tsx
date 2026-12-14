@@ -7,6 +7,7 @@ import { endCall, isCallActive, useVoice } from '../voice/call';
 import { useDictation } from '../voice/dictation';
 import { ComposerTools } from './ComposerTools';
 import { ModelPicker } from './ModelPicker';
+import { UltracodeBar } from './Ultracode';
 
 const MAX_H = 220;
 const drafts = new Map<string, string>();
@@ -112,6 +113,7 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
   return (
     <div className="composer-area">
       {error && <div className="composer__error">{error} <button type="button" className="link-btn" onClick={() => setError(null)}>Dismiss</button></div>}
+      <UltracodeBar bot={bot} onError={setError} />
       <div
         className="composer2"
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}

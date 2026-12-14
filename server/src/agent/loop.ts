@@ -14,6 +14,7 @@ import { MODE_TIER, MODELS, chooseTier, claude, recordUsage, toClaudeTools, toTo
 import { runDemoTurn } from './demo.js';
 import { geminiTier, geminiTurn } from './gemini.js';
 import OpenAI from 'openai';
+import { ULTRA_NUDGE, isUltra, stopUltra, ultraUntil } from './ultracode.js';
 import { features } from '../env.js';
 
 // Bot runtime on Claude (Haiku for quick work, Sonnet for harder work).
@@ -24,6 +25,8 @@ export type Trigger =
   | { type: 'routine'; routineId: string; name: string; prompt: string }
   | { type: 'bot'; fromBotId: string; fromName: string; text: string; depth: number }
   | { type: 'system'; text: string }
+  /** Ultracode keeps working: continue where it left off, with an optional nudge. */
+  | { type: 'ultracode'; nudge?: string }
   | { type: 'resume' };
 
 interface PendingState {
@@ -38,6 +41,18 @@ interface PendingState {
 }
 
 const MAX_STEPS = 60;
+/** Ultracode works in chunks of this many steps, so messages from the user get a turn in between. */
+const ULTRA_CHUNK = 40;
+const CODE_TOOLS = /^(code_|ultracode_done$)/;
+/** Ultracode bookkeeping: a continuation already queued, nudges without progress, errors in a row. */
+const ultraState = new Map<string, { queued: boolean; nudges: number; errors: number }>();
+const uState = (botId: string) => { let st = ultraState.get(botId); if (!st) ultraState.set(botId, (st = { queued: false, nudges: 0, errors: 0 })); return st; };
+function continueUltra(botId: string, nudge?: string, delayMs = 0) {
+  const st = uState(botId);
+  if (st.queued) return;
+  st.queued = true;
+  setTimeout(() => enqueue(botId, { type: 'ultracode', nudge }), delayMs);
+}
 /** Tools that need the Orgo computer; hidden when it isn't configured. */
 const COMPUTER_TOOLS = /^(computer_|open_browser$|shell$|save_file$)/;
 const KEEP_IMAGES = 3;
@@ -111,6 +126,7 @@ function triggerItem(t: Trigger): any | null {
     case 'routine': return { role: 'user', content: `[Routine "${t.name}" is running now. Do this:]\n${t.prompt}` };
     case 'bot': return { role: 'user', content: `[Message from ${t.fromName}, another Bot on the team. Reply to them with send_to_bot if they asked you something.]\n${t.text}` };
     case 'system': return { role: 'user', content: `[System notice] ${t.text}` };
+    case 'ultracode': return t.nudge ? { role: 'user', content: `[Ultracode] ${t.nudge}` } : null;
     case 'resume': return null;
   }
 }
@@ -120,6 +136,16 @@ function triggerItem(t: Trigger): any | null {
 async function runTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
   if (!bot) return;
+  if (trigger.type === 'ultracode') {
+    uState(botId).queued = false;
+    if (!ultraUntil(botId)) return; // stopped meanwhile
+  }
+  // Ultracode time is up: switch it off and ask for a wrap-up instead.
+  if (ultraUntil(botId) && !isUltra(botId)) {
+    stopUltra(botId, 'Ultracode time limit reached.');
+    if (trigger.type === 'ultracode') trigger = { type: 'system', text: 'Ultracode time is up. Stop working now and write a short summary for the user: what you built, where it is, how to run it, and what is left to do.' };
+  }
+  const ultra = isUltra(botId);
   const client = claude();
   // Gemini and custom providers both run through the OpenAI-style chat path.
   const useGemini = !client && (features.provider === 'gemini' || features.provider === 'custom');
@@ -157,6 +183,7 @@ async function runTurn(botId: string, trigger: Trigger) {
       // A Bot set to Efficient, Power or Max always uses that model; Auto picks one per message.
       const mode = bot.model_mode as ModelMode | undefined;
       if (pinned) tier = 'complex';
+      else if (ultra) tier = 'max'; // Ultracode uses the strongest model
       else if (mode && mode !== 'auto' && mode in MODE_TIER) tier = MODE_TIER[mode as Exclude<ModelMode, 'auto'>];
       else if (trigger.type === 'user') tier = client ? (await chooseTier(userId, botId, bot.label || bot.description, trigger.text)).tier : geminiTier(trigger.text);
       const item = triggerItem(trigger);
@@ -165,7 +192,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
     // Our own tools; `fetch_url` stands in for Claude's server-side web tools when running on Gemini.
     const ownTools = functionSchemas().filter(
-      (t) => (features.computer || features.local || !COMPUTER_TOOLS.test(t.name)) && (useGemini || t.name !== 'fetch_url'),
+      (t) => (features.computer || features.local || !COMPUTER_TOOLS.test(t.name)) && (useGemini || t.name !== 'fetch_url') && (ultra || !CODE_TOOLS.test(t.name)),
     );
     const appTools = await composioTools(userId);
     const tools: Anthropic.Beta.BetaToolUnion[] = useGemini
@@ -181,7 +208,9 @@ async function runTurn(botId: string, trigger: Trigger) {
             : []),
         ];
 
-    for (let step = 0; step < MAX_STEPS; step++) {
+    let endedBy: 'model' | 'limit' | 'other' = 'limit';
+    const steps = ultra ? ULTRA_CHUNK : MAX_STEPS;
+    for (let step = 0; step < steps; step++) {
       if (ctrl.signal.aborted) throw new Error('interrupted');
       const message = client
         ? await callModel(client, ctx, tier, tools, ctrl.signal)
@@ -191,14 +220,17 @@ async function runTurn(botId: string, trigger: Trigger) {
       if (message.stop_reason === 'pause_turn') continue; // a server tool is still working
       if (message.stop_reason === 'refusal') {
         appendRow(botId, 'notice', { type: 'notice', text: 'The model declined this request.', tone: 'warn' });
+        endedBy = 'other';
         break;
       }
       if (message.stop_reason === 'max_tokens') {
         appendRow(botId, 'notice', { type: 'notice', text: 'The reply hit the length limit and was cut off.', tone: 'warn' });
+        endedBy = ultra ? 'model' : 'other';
         break;
       }
       const calls = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-      if (message.stop_reason !== 'tool_use' || !calls.length) break;
+      if (message.stop_reason !== 'tool_use' || !calls.length) { endedBy = 'model'; break; }
+      if (ultra) uState(botId).nudges = 0; // real progress
 
       const st: PendingState = {
         calls: calls.map((c) => {
@@ -212,12 +244,28 @@ async function runTurn(botId: string, trigger: Trigger) {
         tier,
       };
       const paused = await processCalls(ctx, st);
-      if (paused || st.endTurn) break;
+      if (paused || st.endTurn) { endedBy = 'other'; break; }
+    }
+    // Ultracode keeps going on its own until it's done, stopped, or out of time.
+    if (ultra && isUltra(botId) && !ctrl.signal.aborted) {
+      const u = uState(botId);
+      u.errors = 0;
+      if (endedBy === 'limit') continueUltra(botId);
+      else if (endedBy === 'model') {
+        if (++u.nudges <= 3) continueUltra(botId, ULTRA_NUDGE);
+        else stopUltra(botId, 'Ultracode finished: the Bot stopped making progress.');
+      }
     }
   } catch (e: any) {
     const aborted = ctrl.signal.aborted;
     appendRow(botId, 'notice', { type: 'notice', text: aborted ? 'Stopped.' : describeError(e), tone: aborted ? 'info' : 'error' });
     if (!aborted) console.error('[agent]', e);
+    // Ultracode: a failed call (e.g. the AI provider is down) is retried a few times, a minute apart.
+    if (!aborted && ultra && isUltra(botId)) {
+      const u = uState(botId);
+      if (++u.errors <= 5) continueUltra(botId, 'The last step failed because of an error (shown in the chat). Continue from where you left off.', 60_000);
+      else stopUltra(botId, 'Ultracode paused: too many errors in a row. Send a message to continue.');
+    }
   } finally {
     aborts.delete(botId);
     const stillPending = db.prepare('SELECT 1 FROM pending_turns WHERE bot_id=?').get(botId);
@@ -236,13 +284,13 @@ async function processCalls(ctx: ToolCtx, st: PendingState): Promise<boolean> {
     const body = (row?.body ?? {}) as ToolCallBody;
 
     const ap = st.approvalId ? (db.prepare('SELECT * FROM approvals WHERE id=?').get(st.approvalId) as any) : null;
-    let decision = policyFor(userId, c.name, args).decision;
+    let decision = policyFor(userId, c.name, args, botId).decision;
     if (ap && ap.call_id === c.id) {
       if (ap.status === 'pending') return true;
       decision = ap.status === 'denied' ? 'block' : 'allow';
       st.approvalId = '';
     } else if (decision === 'ask') {
-      const pol = policyFor(userId, c.name, args);
+      const pol = policyFor(userId, c.name, args, botId);
       const approvalId = newId('apr');
       const tk = pol.toolkit ? await toolkitInfo(pol.toolkit) : undefined;
       const card = appendRow(botId, 'card', {
@@ -264,7 +312,7 @@ async function processCalls(ctx: ToolCtx, st: PendingState): Promise<boolean> {
       updateRow(botId, c.rowSeq, { ...body, status: 'denied', summary: 'Not allowed' });
     } else {
       const act = activityFor(c.name);
-      const pol = policyFor(userId, c.name, args);
+      const pol = policyFor(userId, c.name, args, botId);
       const detail = c.name === 'send_to_bot' ? String(args.bot_name ?? '') : !toolMap.has(c.name) && pol.toolkit ? (await toolkitInfo(pol.toolkit))?.name ?? pol.toolkit : undefined;
       setLive(botId, { isRunning: true, activity: { kind: c.name === 'send_to_bot' ? 'messaging_named' : act.kind, detail, since: now() }, awaiting: null });
       try {
@@ -319,7 +367,7 @@ async function callModel(client: Anthropic, ctx: ToolCtx, tier: Tier, tools: Ant
   // Runs inside the bot's serial queue, so compaction can't race a turn.
   const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
   const messages = pruneImages(forClaude(repairHistory(history)));
-  const effort = tier === 'simple' ? 'low' : (['low', 'medium', 'high', 'xhigh'].includes(bot.effort) ? bot.effort : 'medium');
+  const effort = isUltra(botId) ? 'xhigh' : tier === 'simple' ? 'low' : (['low', 'medium', 'high', 'xhigh'].includes(bot.effort) ? bot.effort : 'medium');
 
   const params: any = {
     model,
@@ -435,15 +483,28 @@ async function callGemini(ctx: ToolCtx, tier: Tier, rawTools: any[], signal: Abo
         if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
       },
     });
-  let r: Awaited<ReturnType<typeof geminiTurn>>;
-  try {
-    r = await run(tier);
-  } catch (e) {
-    // Google's models are sometimes overloaded (503). If nothing streamed yet, try the other model once.
-    if (!(e instanceof OpenAI.APIError && (e.status === 503 || e.status === 500)) || text || signal.aborted) throw e;
-    console.warn(`[gemini] ${e.status} on ${tier} model, retrying with the other one`);
-    r = await run(tier === 'simple' ? 'complex' : 'simple');
+  // Busy or overloaded providers (429/5xx, dropped streams) are retried with growing waits, then once on
+  // another model. Only while nothing has streamed yet, so a reply is never duplicated. Ultracode waits longer.
+  const other: Tier = tier === 'simple' ? 'complex' : 'simple';
+  const waits = isUltra(botId) ? [0, 3, 8, 20, 45, 90, 120] : [0, 3, 8, 20];
+  const plan: { t: Tier; wait: number }[] = [...waits.map((w) => ({ t: tier, wait: w * 1000 })), { t: other, wait: 5000 }];
+  let r: Awaited<ReturnType<typeof geminiTurn>> | null = null;
+  for (let i = 0; i < plan.length; i++) {
+    const { t, wait } = plan[i];
+    if (wait) {
+      setLive(botId, { activity: { kind: 'working', detail: 'AI provider busy, retrying', since: now() } });
+      await new Promise((res) => setTimeout(res, wait));
+    }
+    if (signal.aborted) throw new Error('interrupted');
+    try {
+      r = await run(t);
+      break;
+    } catch (e) {
+      if (!isTransient(e) || text || signal.aborted || i === plan.length - 1) throw e;
+      console.warn(`[ai] ${(e as any).status ?? 'stream'} from the provider (${(e as Error).message.slice(0, 80)}), retry ${i + 1}/${plan.length - 1}`);
+    }
   }
+  if (!r) throw new Error('no reply from the AI provider');
 
   if (text) {
     flush(false);
@@ -463,16 +524,30 @@ function describeArgs(args: any): string {
   return flat.join('\n\n').slice(0, 1200);
 }
 
+/** Errors worth retrying: rate limits, overloaded or unavailable servers, dropped streams. */
+function isTransient(e: unknown): boolean {
+  if (!(e instanceof OpenAI.APIError)) return false;
+  if (e.status === undefined) return /interrupt|terminated|socket|ECONNRESET|timed? ?out|temporar/i.test(e.message);
+  return [408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529].includes(e.status);
+}
+
+/** The name to blame in error messages: the provider actually in use. */
+const providerName = () => (features.provider === 'custom' ? 'Your custom AI provider' : features.provider === 'gemini' ? 'Google Gemini' : 'The AI provider');
+
 function describeError(e: unknown): string {
   if (e instanceof Anthropic.AuthenticationError) return "Your Claude (Anthropic) key isn't valid. Paste a new one in Settings → Keys.";
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the AI provider. Try again shortly.';
   if (e instanceof Anthropic.APIError) return `AI provider error (${e.status}): ${e.message}`;
   if (e instanceof OpenAI.APIError) {
-    if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return "Your Gemini key isn't valid. Paste a new one in Settings → Keys.";
-    if (e.status === 400) return `Gemini couldn't handle that request (400): ${e.message.slice(0, 200)}`;
-    if (e.status === 429) return 'Gemini rate limit reached (the free tier allows a limited number of requests per minute and day). Try again in a minute.';
-    if (e.status === 503 || e.status === 500) return "Google's Gemini servers are overloaded right now (this is on Google's side). Try again in a minute.";
-    return `Gemini error (${e.status}): ${e.message}`;
+    const who = providerName();
+    const msg = e.message.replace(/^\d{3}\s+/, '').slice(0, 200);
+    const key = features.provider === 'custom' ? 'custom provider key' : 'Gemini key';
+    if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return `Your ${key} wasn't accepted. Paste a new one in Settings → Keys.`;
+    if (e.status === 400) return `${who} couldn't handle that request: ${msg}`;
+    if (e.status === 404) return `${who} doesn't have that model. Pick another one in the model menu.`;
+    if (e.status === 429) return `${who} is rate limiting requests (too many at once). Crew retried a few times. Try again in a minute.`;
+    if (isTransient(e)) return `${who} is busy or down right now (${msg}). Crew retried several times. This is on the provider's side: try again in a few minutes, or pick a different model.`;
+    return `${who} returned an error${e.status ? ` (${e.status})` : ''}: ${msg}`;
   }
   return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;
 }

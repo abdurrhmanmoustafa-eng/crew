@@ -11,6 +11,7 @@ import { displayName, useStore } from '../store';
 import { startCall } from '../voice/call';
 import { ToolkitLogo } from './ToolkitLogo';
 import { Modal } from './modals/Modal';
+import { UltracodeButton } from './Ultracode';
 
 /** A small popover anchored by its parent (position: relative). Closes on outside click or Escape. */
 export function Popover({ onClose, children, placement = 'above', align = 'left', className }: { onClose: () => void; children: ReactNode; placement?: 'above' | 'below'; align?: 'left' | 'right'; className?: string }) {
@@ -34,7 +35,7 @@ function PopItem({ icon, label, sub, onClick }: { icon: ReactNode; label: string
   );
 }
 
-type Open = null | 'create' | 'skills' | 'meetings' | 'apps' | 'help';
+type Open = null | 'create' | 'skills' | 'meetings' | 'apps' | 'ultra' | 'help';
 
 /** The row under the message box: Create, Skills, Meetings, Apps and Help. */
 export function ComposerTools({ bot, insert, onError }: { bot: Bot; insert: (t: string, replace?: boolean) => void; onError: (e: string) => void }) {
@@ -89,6 +90,9 @@ export function ComposerTools({ bot, insert, onError }: { bot: Bot; insert: (t: 
             <PopItem icon={<MessageSquareText size={16} />} label="Summarize a meeting" sub="Paste notes or attach a recording transcript" onClick={() => create('Summarize this meeting and list the action items:\n\n')} />
           </Popover>
         )}
+      </span>
+      <span className="ctools__anchor">
+        <UltracodeButton bot={bot} open={open === 'ultra'} onToggle={() => toggle('ultra')} onClose={close} onError={onError} />
       </span>
       <span className="ctools__anchor">
         <AppsButton open={open === 'apps'} onToggle={() => toggle('apps')} onClose={close} onError={onError} />

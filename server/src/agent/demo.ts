@@ -36,7 +36,7 @@ async function stream(botId: string, text: string) {
 
 export async function runDemoTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
-  if (!bot || trigger.type === 'resume') return;
+  if (!bot || trigger.type === 'resume' || trigger.type === 'ultracode') return;
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now() });
   try {
     const text = trigger.type === 'routine' ? trigger.prompt : trigger.text;

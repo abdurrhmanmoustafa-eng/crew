@@ -31,6 +31,7 @@ export function toBot(r: any): Bot {
     voice: r.voice ?? 'luna',
     voiceSpeed: r.voice_speed ?? 1,
     voiceLanguage: r.voice_language ?? 'auto',
+    ultracodeUntil: Number(r.ultracode_until ?? 0),
     modelMode: (['auto', 'efficient', 'power', 'max'].includes(r.model_mode) || /^model:/.test(r.model_mode ?? '') ? r.model_mode : 'auto'),
     generation: r.generation,
     unread: r.unread,

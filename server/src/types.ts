@@ -27,6 +27,8 @@ export interface Bot {
   voiceLanguage: string;
   /** Which model runs this Bot: auto (Crew picks per message), efficient, power, max, or "model:<id>" for one specific model of a custom or Gemini provider. */
   modelMode: 'auto' | 'efficient' | 'power' | 'max' | `model:${string}`;
+  /** Ultracode: when it ends (ms since epoch); 0 when off. */
+  ultracodeUntil: number;
   generation: number;
   unread: number;
   lastPreview: string | null;
@@ -123,7 +125,7 @@ export type CardBody =
 
 export interface EventBody {
   type: 'event';
-  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'conversation-cleared' | 'computer' | 'voice-call';
+  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'conversation-cleared' | 'computer' | 'voice-call' | 'ultracode';
   text: string;
   ref?: string;
   /** voice-call only: the call record (set on the end-of-call row). */

@@ -14,6 +14,9 @@ import { createSubagent, deleteSubagent, listSubagents } from './subagents.js';
 import { createRoom, postToRoom } from './rooms.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import fs from 'node:fs';
+import path from 'node:path';
+import { dangerousCommand, isUltra, stopUltra } from './ultracode.js';
 
 export interface ToolCtx {
   userId: string;
@@ -534,6 +537,131 @@ async function localShot(ctx: ToolCtx, caption: string): Promise<ToolResult> {
   };
 }
 
+// ---------- coding tools (Ultracode): files in the Bot's own folder on this PC ----------
+
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__', '.cache', 'target', 'out']);
+const rel = (botId: string, abs: string) => path.relative(local.insideFiles(botId), abs).replace(/\\/g, '/') || '.';
+
+type Entry = { path: string; dir: boolean; skipped?: boolean };
+function walk(root: string, maxDepth: number, limit: number): Entry[] {
+  const out: Entry[] = [];
+  const go = (dir: string, depth: number) => {
+    if (out.length >= limit) return;
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (out.length >= limit) return;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (SKIP_DIRS.has(e.name)) { out.push({ path: p, dir: true, skipped: true }); continue; }
+        out.push({ path: p, dir: true });
+        if (depth < maxDepth) go(p, depth + 1);
+      } else out.push({ path: p, dir: false });
+    }
+  };
+  go(root, 1);
+  return out;
+}
+
+const CODE_TOOLS: ToolDef[] = [
+  {
+    name: 'code_list',
+    description: 'List files and folders in your working folder (or a subfolder), as a tree. node_modules, .git and build folders are skipped.',
+    parameters: obj({ path: { type: 'string', description: 'Folder, relative to your working folder. Default "."' }, depth: { type: 'integer', description: 'How many levels deep (1-6, default 3)' } }),
+    activity: 'working',
+    label: 'Looking at files',
+    impl: async (a, ctx) => {
+      const root = local.insideFiles(ctx.botId, String(a.path ?? '.'));
+      fs.mkdirSync(local.insideFiles(ctx.botId), { recursive: true });
+      if (!fs.existsSync(root)) return { output: `No folder "${a.path}" yet.`, summary: 'Empty' };
+      const items = walk(root, Math.min(Math.max(Number(a.depth ?? 3), 1), 6), 500).map((e) => rel(ctx.botId, e.path) + (e.dir ? '/' : '') + (e.skipped ? '  (not listed)' : ''));
+      return { output: items.length ? items.join('\n') : '(empty)', summary: `${items.length} items` };
+    },
+  },
+  {
+    name: 'code_read',
+    description: 'Read a text file from your working folder, with line numbers. Use offset/limit for long files.',
+    parameters: obj({ path: { type: 'string' }, offset: { type: 'integer', description: 'First line (1-based)' }, limit: { type: 'integer', description: 'Max lines (default 400, max 2000)' } }, ['path']),
+    activity: 'working',
+    label: 'Reading code',
+    impl: async (a, ctx) => {
+      const file = local.insideFiles(ctx.botId, String(a.path));
+      const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+      const start = Math.max(Number(a.offset ?? 1), 1);
+      const n = Math.min(Math.max(Number(a.limit ?? 400), 1), 2000);
+      const body = lines.slice(start - 1, start - 1 + n).map((l, i) => `${String(start + i).padStart(5)}  ${l}`).join('\n').slice(0, 120_000);
+      const more = start - 1 + n < lines.length ? `\n… ${lines.length - (start - 1 + n)} more lines (use offset ${start + n})` : '';
+      return { output: `${a.path} (${lines.length} lines)\n${body}${more}`, summary: String(a.path) };
+    },
+  },
+  {
+    name: 'code_write',
+    description: 'Create or overwrite a file in your working folder with the full content. Folders are created as needed. For small changes to an existing file, prefer code_edit.',
+    parameters: obj({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content']),
+    activity: 'drafting_file',
+    label: 'Writing code',
+    impl: async (a, ctx) => {
+      const file = local.insideFiles(ctx.botId, String(a.path));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const content = String(a.content ?? '');
+      fs.writeFileSync(file, content, 'utf8');
+      return { output: `Wrote ${a.path} (${content.split('\n').length} lines).`, summary: String(a.path) };
+    },
+  },
+  {
+    name: 'code_edit',
+    description: 'Replace exact text in a file. old_text must appear exactly once (include enough surrounding lines), unless replace_all is true. Read the file first.',
+    parameters: obj({ path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, ['path', 'old_text', 'new_text']),
+    activity: 'drafting_file',
+    label: 'Editing code',
+    impl: async (a, ctx) => {
+      const file = local.insideFiles(ctx.botId, String(a.path));
+      const src = fs.readFileSync(file, 'utf8');
+      const oldText = String(a.old_text);
+      if (!oldText) throw new Error('old_text is empty');
+      const count = src.split(oldText).length - 1;
+      if (count === 0) throw new Error('old_text was not found. Read the file again and copy the exact text.');
+      if (count > 1 && !a.replace_all) throw new Error(`old_text appears ${count} times. Include more surrounding text, or set replace_all.`);
+      const next = a.replace_all ? src.split(oldText).join(String(a.new_text)) : src.replace(oldText, () => String(a.new_text));
+      fs.writeFileSync(file, next, 'utf8');
+      return { output: `Edited ${a.path} (${a.replace_all ? count : 1} change${count > 1 && a.replace_all ? 's' : ''}).`, summary: String(a.path) };
+    },
+  },
+  {
+    name: 'code_search',
+    description: 'Search file contents in your working folder with a regular expression. Returns file:line: text matches (max 200).',
+    parameters: obj({ pattern: { type: 'string' }, path: { type: 'string', description: 'Folder to search, default "."' }, ignore_case: { type: 'boolean' } }, ['pattern']),
+    activity: 'working',
+    label: 'Searching code',
+    impl: async (a, ctx) => {
+      const root = local.insideFiles(ctx.botId, String(a.path ?? '.'));
+      const re = new RegExp(String(a.pattern), a.ignore_case ? 'i' : '');
+      const hits: string[] = [];
+      for (const e of walk(root, 12, 5000)) {
+        const p = e.path;
+        if (hits.length >= 200 || e.dir) continue;
+        let text = '';
+        try { const st = fs.statSync(p); if (st.size > 1_000_000) continue; text = fs.readFileSync(p, 'utf8'); } catch { continue; }
+        if (text.includes('\u0000')) continue;
+        text.split(/\r?\n/).forEach((l, i) => { if (hits.length < 200 && re.test(l)) hits.push(`${rel(ctx.botId, p)}:${i + 1}: ${l.trim().slice(0, 240)}`); });
+      }
+      return { output: hits.length ? hits.join('\n') : 'No matches.', summary: `${hits.length} matches` };
+    },
+  },
+  {
+    name: 'ultracode_done',
+    description: 'End Ultracode mode when the project is complete, tested and polished. Give a summary: what you built, where it is, how to run it, and what is left.',
+    parameters: obj({ summary: { type: 'string' } }, ['summary']),
+    activity: 'working',
+    label: 'Finishing Ultracode',
+    impl: async (a, ctx) => {
+      stopUltra(ctx.botId, 'Ultracode finished: the Bot marked the project as done.');
+      return { output: 'Ultracode is now off. Write your final summary to the user now (what you built, where, how to run it, what is left), then stop.', summary: 'Done' };
+    },
+  },
+];
+
 const LOCAL: Record<string, Partial<ToolDef>> = {
   computer_screenshot: {
     description: 'Take a screenshot of your own web browser (a private browser on the user’s PC that only you use). Use this before acting on the page.',
@@ -562,13 +690,15 @@ const LOCAL: Record<string, Partial<ToolDef>> = {
       : 'Run a shell command on the user’s computer, inside your own working folder (your Library). The user approves each command. Output is truncated to 20k characters.',
     label: 'Running a command on your PC',
     impl: async (a, ctx) => {
-      const r = await local.runShell(ctx.botId, String(a.command), Math.min(Math.max(a.timeout_seconds ?? 120, 1), 290));
+      // Ultracode allows long builds and test runs (up to 20 minutes).
+      const max = isUltra(ctx.botId) ? 1200 : 290;
+      const r = await local.runShell(ctx.botId, String(a.command), Math.min(Math.max(a.timeout_seconds ?? 120, 1), max));
       return { output: JSON.stringify({ exit_code: r.exit_code, output: r.output.slice(-20000) }), summary: `exit ${r.exit_code}` };
     },
   },
 };
 
-const ACTIVE: ToolDef[] = TOOLS.map((t) => (features.local && LOCAL[t.name] ? { ...t, ...LOCAL[t.name] } : t))
+const ACTIVE: ToolDef[] = [...TOOLS, ...(features.local && !features.cloud ? CODE_TOOLS : [])].map((t) => (features.local && LOCAL[t.name] ? { ...t, ...LOCAL[t.name] } : t))
   // In the cloud, a local shell would run on the shared server: never offer it.
   .filter((t) => !(features.cloud && features.local && t.name === 'shell'));
 
@@ -582,12 +712,17 @@ export function functionSchemas() {
 
 export type Decision = 'allow' | 'ask' | 'block';
 
-export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
+export function policyFor(userId: string, toolName: string, args: any, botId?: string): { decision: Decision; key: string; toolkit?: string; title: string } {
   if (toolMap.has(toolName)) {
     // Commands run on the user's real PC, so they need approval unless the user chose "Always allow".
     if (features.local && toolName === 'shell') {
       const p = db.prepare('SELECT mode FROM policies WHERE user_id=? AND tool=?').get(userId, 'shell') as any;
       if (p?.mode === 'blocked') return { decision: 'block', key: 'shell', title: 'Shell: run a command on your PC' };
+      // Ultracode: commands run without asking, except ones that look dangerous.
+      if (botId && isUltra(botId)) {
+        const why = dangerousCommand(String(args?.command ?? ''));
+        return why ? { decision: 'ask', key: 'shell', title: `Shell: run a risky command (${why})` } : { decision: 'allow', key: 'shell', title: 'Shell: run a command on your PC' };
+      }
       return { decision: p?.mode === 'always_allow' ? 'allow' : 'ask', key: 'shell', title: 'Shell: run a command on your PC' };
     }
     return { decision: 'allow', key: toolName, title: toolName };

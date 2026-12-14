@@ -17,6 +17,10 @@ import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
+import { startUltra, stopUltra } from './agent/ultracode.js';
+import { filesDir } from './local-computer.js';
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import { MODELS } from './agent/claude.js';
 import { customModelList, customModels } from './agent/custom.js';
 import { geminiModels } from './agent/gemini.js';
@@ -290,7 +294,38 @@ api.post('/bots/:id/interrupt', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   interrupt(b.id);
+  // Stop also ends Ultracode, so it doesn't pick the work up again.
+  stopUltra(b.id, 'Ultracode stopped.');
   return c.json({ ok: true });
+});
+
+// Ultracode: a Bot codes on its own for hours (see agent/ultracode.ts). Needs the Bot's folder on this PC.
+api.post('/bots/:id/ultracode', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  if (!features.local || features.cloud) return c.json({ error: 'Ultracode needs Crew running on your own computer.' }, 400);
+  if (b.kind === 'room') return c.json({ error: 'Ultracode works with a single Bot, not a group chat.' }, 400);
+  const { hours } = await c.req.json<{ hours?: number }>().catch(() => ({ hours: undefined }));
+  const until = startUltra(b.id, Number(hours) || 2);
+  return c.json({ ok: true, until, bot: getBot(b.id) });
+});
+api.delete('/bots/:id/ultracode', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  stopUltra(b.id, 'Ultracode stopped.');
+  interrupt(b.id);
+  return c.json({ ok: true, bot: getBot(b.id) });
+});
+/** Open the Bot's working folder in File Explorer (only on the computer running Crew). */
+api.post('/bots/:id/open-folder', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  if (!features.local || features.cloud || !isLoopback(c)) return c.json({ error: 'Only on the computer running Crew.' }, 403);
+  const dir = filesDir(b.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [dir]] : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref();
+  return c.json({ ok: true, path: dir });
 });
 
 api.post('/bots/:id/fresh', (c) => {

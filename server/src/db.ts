@@ -179,6 +179,7 @@ addColumn('users', 'plan', 'TEXT');
 addColumn('bots', 'voice_speed', 'REAL NOT NULL DEFAULT 1');
 addColumn('bots', 'voice_language', "TEXT NOT NULL DEFAULT 'auto'");
 addColumn('bots', 'model_mode', "TEXT NOT NULL DEFAULT 'auto'");
+addColumn('bots', 'ultracode_until', 'INTEGER NOT NULL DEFAULT 0');
 
 export const now = () => Date.now();
 

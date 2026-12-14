@@ -3,6 +3,7 @@ import { getBotRow, listRoutines } from '../store.js';
 import { connectedToolkits } from '../composio.js';
 import { memoriesForPrompt } from './memory.js';
 import { features } from '../env.js';
+import { ultraPrompt } from './ultracode.js';
 
 export async function systemPrompt(userId: string, botId: string): Promise<string> {
   const bot = getBotRow(botId);
@@ -55,5 +56,5 @@ ${team ? `- Other Bots on the team:\n${team}` : '- You are the only Bot on the t
 ${routines ? `\n## Your routines\n${routines}` : ''}
 ${memories ? `\n## What you remember\n${memories}` : ''}
 ${skills ? `\n## Your skills\n${skills}` : ''}
-${bot.instructions ? `\n## Instructions from the user\n${bot.instructions}` : ''}`;
+${bot.instructions ? `\n## Instructions from the user\n${bot.instructions}` : ''}${ultraPrompt(botId, process.platform === 'win32')}`;
 }
